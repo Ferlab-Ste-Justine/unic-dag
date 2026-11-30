@@ -67,8 +67,10 @@ dag = DAG(
     },
     default_args=dag_args,
     doc_md=__doc__,
-    # True start of the radimage OBX history; the table holds nothing earlier.
-    start_date=pendulum.datetime(2013, 10, 4, 0, tz=LOCAL_TZ),
+    # History through 2026-09-18 was parsed on a grid anchored at 2013-10-04 (start of the radimage OBX history).
+    # Re-anchored so one final window ends on 2026-11-30; end_date stops scheduling after it.
+    start_date=pendulum.datetime(2026, 8, 31, 0, tz=LOCAL_TZ),
+    end_date=pendulum.datetime(2026, 8, 31, 0, tz=LOCAL_TZ),
     schedule=IntervalTimetable(interval=timedelta(weeks=13)),  # ~3 months
     catchup=True,
     max_active_runs=1,  # docling is heavy -> process backfill windows one at a time
