@@ -1,6 +1,6 @@
 {
   "concurrency": 4,
-  "schedule": "20 1 * * 2,5",
+  "schedule": "45 23 * * 1,4",
   "timeout_hours": 10,
   "steps": [
     {
