@@ -39,7 +39,7 @@ de la fenêtre qui produisent des lignes sont réécrites ; une journée qui n'e
 """
 
 CURATED_ZONE = "red"
-CURATED_MAIN_CLASS = "bio.ferlab.ui.etl.red.curated.hl7.cgh.Main"
+CURATED_MAIN_CLASS = "bio.ferlab.ui.etl.red.curated.hl7.cghonco.Main"
 
 dag = DAG(
     dag_id="curated_softpath_hl7_cgh_onco_backfill",
