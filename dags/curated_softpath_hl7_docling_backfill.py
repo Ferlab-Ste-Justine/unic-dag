@@ -41,10 +41,11 @@ dag = DAG(
     },
     default_args=dag_args,
     doc_md=__doc__,
-    start_date=pendulum.datetime(2026, 8, 29, 0, tz=LOCAL_TZ),
+    # Set start_date and end_date to same day since we target a specific window starting at that date.
+    start_date=pendulum.datetime(2026, 8, 28, 0, tz=LOCAL_TZ),
     end_date=pendulum.datetime(2026, 8, 28, 0, tz=LOCAL_TZ),
-    schedule=IntervalTimetable(interval=timedelta(weeks=13)),  # ~3 months
-    catchup=False,
+    schedule=IntervalTimetable(interval=timedelta(weeks=3)),
+    catchup=True,
     max_active_runs=1,  # docling is heavy -> process backfill windows one at a time
     dagrun_timeout=timedelta(hours=10),
     is_paused_upon_creation=True,
