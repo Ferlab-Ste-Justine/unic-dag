@@ -38,9 +38,6 @@ ANONYMIZED_MAIN_CLASS = "bio.ferlab.ui.etl.yellow.anonymized.hl7.Main"
 CURATED_MAIN_CLASS = "bio.ferlab.ui.etl.red.curated.hl7.Main"
 
 DOCLING_INPUT_SOURCE_ID = "curated_softpath_hl7_oru_r01_obx"
-DOCLING_REPORT_DELTA_DESTINATION_ID = "curated_softpath_hl7_oru_r01_obx_parsing_reports_delta"
-DOCLING_TABLES_DESTINATION_ID = "curated_softpath_hl7_oru_r01_obx_parsing_tables"
-DOCLING_REPORT_MD_DESTINATION_ID = "curated_softpath_hl7_oru_r01_obx_parsing_report_md"
 DOCLING_DOC_BATCH_CONCURRENCY = 4
 DOCLING_ENABLE_OCR = True
 args = DEFAULT_ARGS.copy()
@@ -121,9 +118,6 @@ with dag:
 
     hl7_docling_pipeline = hl7_pdf_docling_parsing(
         input_source_id=DOCLING_INPUT_SOURCE_ID,
-        report_delta_destination_id=DOCLING_REPORT_DELTA_DESTINATION_ID,
-        tables_destination_id=DOCLING_TABLES_DESTINATION_ID,
-        report_md_destination_id=DOCLING_REPORT_MD_DESTINATION_ID,
         doc_batch_concurrency=DOCLING_DOC_BATCH_CONCURRENCY,
         enable_ocr=DOCLING_ENABLE_OCR,
     )

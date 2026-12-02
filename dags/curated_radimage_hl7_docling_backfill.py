@@ -26,9 +26,6 @@ from lib.slack import Slack
 from timetables import IntervalTimetable
 
 INPUT_SOURCE_ID = "curated_radimage_hl7_oru_r01_obx"
-REPORT_DELTA_DESTINATION_ID = "curated_radimage_hl7_oru_r01_obx_parsing_reports_delta"
-TABLES_DESTINATION_ID = "curated_radimage_hl7_oru_r01_obx_parsing_tables"
-REPORT_MD_DESTINATION_ID = "curated_radimage_hl7_oru_r01_obx_parsing_report_md"
 
 # Overrides PARSE_EXECUTOR_CONFIG from lib.groups.parsing.hl7_pdf_docling_parsing, where the
 # original and the rationale for each field live.
@@ -88,9 +85,6 @@ with dag:
     end_task = end("end_curated_radimage_hl7_docling_backfill")
     hl7_docling_pipeline = hl7_pdf_docling_parsing(
         input_source_id=INPUT_SOURCE_ID,
-        report_delta_destination_id=REPORT_DELTA_DESTINATION_ID,
-        tables_destination_id=TABLES_DESTINATION_ID,
-        report_md_destination_id=REPORT_MD_DESTINATION_ID,
         doc_batch_concurrency="{{ params.doc_batch_concurrency }}",
         enable_ocr="{{ params.enable_ocr }}",
         executor_config=RADIMAGE_EXECUTOR_CONFIG,
