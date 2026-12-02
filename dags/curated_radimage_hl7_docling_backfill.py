@@ -7,6 +7,8 @@ Backfill pipeline that parses the base64-encoded PDF documents stored in the
 covering its own 13-week ``dte_of_message`` window and writing back the markdown report (Delta
 table), the extracted tables and a ``report.md`` per document, keyed by ``dte_of_message, hl7_id``.
 
+Ongoing daily parsing of this source runs as the last step of ``curated_radimage_hl7``.
+
 """
 # pylint: disable=duplicate-code, expression-not-assigned, fixme, invalid-name
 from datetime import timedelta
