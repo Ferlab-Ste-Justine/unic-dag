@@ -1,0 +1,23 @@
+{
+  "concurrency": 3,
+  "schedule": null,
+  "timeout_hours": 8,
+  "steps": [{
+    "destination_zone": "red",
+    "destination_subzone": "curated",
+    "main_class": "bio.ferlab.ui.etl.red.curated.silp.Main",
+    "multiple_main_methods": false,
+    "pre_tests": [],
+    "datasets": [
+      {"dataset_id": "curated_silp_softlab_v_p_lab_test_result", "cluster_type": "large" , "run_type": "default", "pass_date": false, "dependencies": []},
+      {"dataset_id": "curated_silp_softlab_v_p_lab_message"    , "cluster_type": "medium", "run_type": "default", "pass_date": false, "dependencies": []},
+      {"dataset_id": "curated_silp_softlab_v_p_lab_o*"         , "cluster_type": "medium", "run_type": "default", "pass_date": false, "dependencies": []},
+      {"dataset_id": "curated_silp_softlab_v_p_lab_patient"    , "cluster_type": "medium", "run_type": "default", "pass_date": false, "dependencies": []},
+      {"dataset_id": "curated_silp_softlab_v_p_lab_s*"         , "cluster_type": "medium", "run_type": "default", "pass_date": false, "dependencies": []},
+      {"dataset_id": "curated_silp_softmic_*"                  , "cluster_type": "medium", "run_type": "default", "pass_date": false, "dependencies": []},
+      {"dataset_id": "curated_silp_laboratoire_systeme_*"      , "cluster_type": "small" , "run_type": "default", "pass_date": false, "dependencies": []}
+    ],
+    "optimize": [],
+    "post_tests": []
+  }]
+}
