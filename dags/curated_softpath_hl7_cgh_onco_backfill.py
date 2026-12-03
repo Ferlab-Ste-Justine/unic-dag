@@ -36,10 +36,20 @@ ne lisent que les rapports de CGH oncologique (moins de 5000 rapports sur tout l
 ### Fenêtre
 Chaque run traite sa propre fenêtre `[data_interval_start, data_interval_end)` de `dte_of_message`. Seules les partitions
 de la fenêtre qui produisent des lignes sont réécrites ; une journée qui n'en produit plus garde ses anciennes lignes.
+
+### Runs en parallèle
+Jusqu'à 3 fenêtres en cours en même temps, en pipeline : chaque tâche attend la même tâche de la fenêtre précédente
+(`depends_on_past`). Les tâches d'une même fenêtre restent dans l'ordre, et chaque table n'a qu'une tâche qui l'écrit à la fois.
 """
 
 CURATED_ZONE = "red"
 CURATED_MAIN_CLASS = "bio.ferlab.ui.etl.red.curated.hl7.cghonco.Main"
+
+args = DEFAULT_ARGS.copy()
+
+args.update({
+    'depends_on_past': True,
+    'wait_for_downstream': False})
 
 dag = DAG(
     dag_id="curated_softpath_hl7_cgh_onco_backfill",
@@ -48,10 +58,10 @@ dag = DAG(
     schedule=IntervalTimetable(interval=timedelta(weeks=13)),  # ~3 months
     params=DEFAULT_PARAMS,
     dagrun_timeout=timedelta(hours=10),
-    default_args=DEFAULT_ARGS,
+    default_args=args,
     is_paused_upon_creation=True,
     catchup=True,
-    max_active_runs=1,
+    max_active_runs=3,
     tags=["curated", "hl7", "backfill"],
     on_failure_callback=Slack.notify_dag_failure  # Should send notification to Slack when DAG exceeds timeout
 )
