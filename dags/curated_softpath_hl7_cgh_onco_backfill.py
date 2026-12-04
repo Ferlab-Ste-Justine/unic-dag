@@ -46,12 +46,6 @@ fenêtre restent dans l'ordre.
 CURATED_ZONE = "red"
 CURATED_MAIN_CLASS = "bio.ferlab.ui.etl.red.curated.hl7.cghonco.Main"
 
-args = DEFAULT_ARGS.copy()
-
-args.update({
-    'depends_on_past': True,
-    'wait_for_downstream': False})
-
 dag = DAG(
     dag_id="curated_softpath_hl7_cgh_onco_backfill",
     doc_md=DOC,
@@ -59,7 +53,7 @@ dag = DAG(
     schedule=IntervalTimetable(interval=timedelta(weeks=13)),  # ~3 months
     params=DEFAULT_PARAMS,
     dagrun_timeout=timedelta(hours=10),
-    default_args=args,
+    default_args=DEFAULT_ARGS,
     is_paused_upon_creation=True,
     catchup=True,
     max_active_runs=3,
