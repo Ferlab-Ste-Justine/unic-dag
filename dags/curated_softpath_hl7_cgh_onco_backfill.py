@@ -38,18 +38,13 @@ Chaque run traite sa propre fenêtre `[data_interval_start, data_interval_end)` 
 de la fenêtre qui produisent des lignes sont réécrites ; une journée qui n'en produit plus garde ses anciennes lignes.
 
 ### Runs en parallèle
-Jusqu'à 3 fenêtres en cours en même temps, en pipeline : chaque tâche attend la même tâche de la fenêtre précédente
-(`depends_on_past`). Les tâches d'une même fenêtre restent dans l'ordre, et chaque table n'a qu'une tâche qui l'écrit à la fois.
+Jusqu'à 3 fenêtres en cours en même temps, en pipeline. Chaque tâche ne tourne qu'une fois à la fois, toutes fenêtres
+confondues (`max_active_tis_per_dag=1`) : chaque table n'a qu'une tâche qui l'écrit à la fois. Les tâches d'une même
+fenêtre restent dans l'ordre.
 """
 
 CURATED_ZONE = "red"
 CURATED_MAIN_CLASS = "bio.ferlab.ui.etl.red.curated.hl7.cghonco.Main"
-
-args = DEFAULT_ARGS.copy()
-
-args.update({
-    'depends_on_past': True,
-    'wait_for_downstream': False})
 
 dag = DAG(
     dag_id="curated_softpath_hl7_cgh_onco_backfill",
@@ -58,7 +53,7 @@ dag = DAG(
     schedule=IntervalTimetable(interval=timedelta(weeks=13)),  # ~3 months
     params=DEFAULT_PARAMS,
     dagrun_timeout=timedelta(hours=10),
-    default_args=args,
+    default_args=DEFAULT_ARGS,
     is_paused_upon_creation=True,
     catchup=True,
     max_active_runs=3,
@@ -95,6 +90,7 @@ with dag:
         spark_jar=JAR,
         spark_failure_msg=SPARK_FAILURE_MSG,
         spark_config=cluster_size,
+        max_active_tis_per_dag=1,
         dag=dag
     ) for task_name, cluster_size in cgh_tasks_config]
 
