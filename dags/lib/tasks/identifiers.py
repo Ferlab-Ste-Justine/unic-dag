@@ -50,7 +50,7 @@ def pending_rows_task(destination: str, date: str = INTERVAL_END_DAY, **kwargs) 
 
     return SparkOperator(
         task_id=task_id,
-        # Not cut to 40 characters, which would give it the name of its identifier ETL
+        # Not cut to 40 characters like the ETL tasks: two of them would get the exact pod name of their identifier ETL
         name=task_id.replace("_", "-"),
         arguments=[
             "pending_rows",
