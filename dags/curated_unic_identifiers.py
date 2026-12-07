@@ -7,8 +7,7 @@ from typing import List
 
 import pendulum
 from airflow import DAG
-from airflow.decorators import task
-from airflow.models import DagRun, Param
+from airflow.models import Param
 from airflow.utils.trigger_rule import TriggerRule
 
 from lib.config import DEFAULT_PARAMS, DEFAULT_ARGS, DEFAULT_TIMEOUT_HOURS, SPARK_FAILURE_MSG, JAR, CONFIG_FILE, \
@@ -89,6 +88,7 @@ dag = DAG(
     is_paused_upon_creation=True,
     catchup=True,
     max_active_runs=1,  # The identifier ETLs merge into their stored rows, window after window
+    render_template_as_native_obj=True,  # The skip_* params are rendered as booleans
     tags=["curated", "backfill"],
     on_failure_callback=Slack.notify_dag_failure
 )
@@ -105,18 +105,6 @@ with dag:
             "--app-name", destination
         ]
 
-    @task
-    def get_skip(param: str, ti=None) -> bool:
-        """
-        Get a skip parameter of the run.
-        """
-        dag_run: DagRun = ti.dag_run
-        return dag_run.conf[param]
-
-    get_skip_names_task = get_skip.override(task_id="get_skip_names")("skip_names")
-    get_skip_doctors_task = get_skip.override(task_id="get_skip_doctors")("skip_doctors")
-    get_skip_schools_task = get_skip.override(task_id="get_skip_schools")("skip_schools")
-
     names = [SparkOperator(
         task_id=destination,
         name=destination.replace("_", "-")[:40],
@@ -126,7 +114,7 @@ with dag:
         spark_jar=JAR,
         spark_failure_msg=SPARK_FAILURE_MSG,
         spark_config="medium-etl",
-        skip=get_skip_names_task,
+        skip="{{ params.skip_names }}",
         dag=dag
     ) for destination in NAMES_DESTINATIONS]
 
@@ -139,7 +127,7 @@ with dag:
         spark_jar=JAR,
         spark_failure_msg=SPARK_FAILURE_MSG,
         spark_config="medium-etl",
-        skip=get_skip_doctors_task,
+        skip="{{ params.skip_doctors }}",
         dag=dag
     )
 
@@ -152,7 +140,7 @@ with dag:
         spark_jar=JAR,
         spark_failure_msg=SPARK_FAILURE_MSG,
         spark_config="small-etl",
-        skip=get_skip_schools_task,
+        skip="{{ params.skip_schools }}",
         dag=dag
     )
 
@@ -160,18 +148,15 @@ with dag:
     end_task = end("end_curated_unic_identifiers")
 
     for identifiers_destination, skip_param in IDENTIFIERS_DESTINATIONS.items():
-        get_skip_identifiers_task = get_skip.override(task_id=f"get_{skip_param}")(skip_param)
-
         identifiers = identifiers_task(
             identifiers_destination,
-            skip=get_skip_identifiers_task,
+            skip=f"{{{{ params.{skip_param} }}}}",
             trigger_rule=TriggerRule.NONE_FAILED  # Runs when the names tasks are skipped
         )
         pending_rows = pending_rows_task(identifiers_destination, skip_on_failure=True)
 
-        start_task >> get_skip_identifiers_task >> identifiers
         names >> identifiers >> pending_rows >> end_task
 
-    start_task >> get_skip_names_task >> names
-    start_task >> get_skip_doctors_task >> doctors >> end_task
-    start_task >> get_skip_schools_task >> schools >> end_task
+    start_task >> names
+    start_task >> doctors >> end_task
+    start_task >> schools >> end_task
