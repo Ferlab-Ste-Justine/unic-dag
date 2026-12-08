@@ -309,24 +309,26 @@ def parse_and_write(config_dict: dict, input_source_id: str, report_delta_destin
 
 
 @task_group(group_id="hl7_pdf_docling_parsing")
-def hl7_pdf_docling_parsing(input_source_id: str, report_delta_destination_id: str,
-                            tables_destination_id: str, report_md_destination_id: str,
-                            doc_batch_concurrency: int = 4, enable_ocr: bool = False,
+def hl7_pdf_docling_parsing(input_source_id: str, doc_batch_concurrency: int = 4, enable_ocr: bool = False,
                             executor_config: dict = None) -> None:
     """Resolve the curated OBX table, then parse its PDFs and write report + tables.
 
     The date window is each run's own ``data_interval`` (half-open ``[start, end)``)
 
+    The three output datasets are ``input_source_id`` suffixed with ``_parsing_reports_delta``,
+    ``_parsing_tables`` and ``_parsing_report_md``.
+
     :param input_source_id: datalake.sources id of the curated OBX Delta input table.
-    :param report_delta_destination_id: datalake.sources id of the parsed-report Delta output dataset.
-    :param tables_destination_id: datalake.sources id of the extracted-tables CSV-tree output pattern.
-    :param report_md_destination_id: datalake.sources id of the per-document report.md tree output pattern.
     :param doc_batch_concurrency: docling threaded multi-document concurrencdatasety (1 = sequential).
     :param enable_ocr: Run OCR for scanned PDFs (table-structure detection is always on).
     :param executor_config: pod sizing for parse_and_write. Defaults to PARSE_EXECUTOR_CONFIG.
     """
     if executor_config is None:
         executor_config = PARSE_EXECUTOR_CONFIG
+
+    report_delta_destination_id = f"{input_source_id}_parsing_reports_delta"
+    tables_destination_id = f"{input_source_id}_parsing_tables"
+    report_md_destination_id = f"{input_source_id}_parsing_report_md"
 
     config_dict = extract_config(
         input_source_id=input_source_id,

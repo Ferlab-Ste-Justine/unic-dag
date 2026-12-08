@@ -1,88 +1,109 @@
 """
-DAG de test des ETLs d'identifiants UNIC
+DAG de backfill des ETLs d'identifiants UNIC
 """
+# pylint: disable=invalid-name
 from datetime import timedelta
 from typing import List
 
+import pendulum
 from airflow import DAG
-from airflow.decorators import task
-from airflow.models import DagRun, Param
+from airflow.models import Param
 from airflow.utils.trigger_rule import TriggerRule
 
 from lib.config import DEFAULT_PARAMS, DEFAULT_ARGS, DEFAULT_TIMEOUT_HOURS, SPARK_FAILURE_MSG, JAR, CONFIG_FILE, \
-    QA_TEST_MAIN_CLASS, QA_TEST_CLUSTER_TYPE, QA_TEST_SPARK_FAILURE_MSG, QA_TEST_RETRIES
+    LOCAL_TZ
 from lib.operators.spark import SparkOperator
 from lib.slack import Slack
+from lib.tasks.identifiers import identifiers_task, pending_rows_task
 from lib.tasks.notify import end, start
+from timetables import IntervalTimetable
 
 DOC = """
 # Curated UNIC Identifiers DAG
 
-Test DAG for the identifiers ETLs.
+Backfill of the identifier ETLs: each run processes the 13-week window of its data interval, from 1999-12-03 to
+2026-12-04.
 
 ### Tasks
 1. `curated_unic_identifiers_common_names` and `curated_unic_identifiers_street_names`: the replacement names, rebuilt
    from every version of eclinibase. Skipped when `skip_names` is true.
-2. `curated_unic_identifiers_pathology`: the identifiers of the softpath HL7 messages of the run date. The pid messages
-   whose MRN is not in the patient index go to `curated_unic_identifiers_pathology_pending`.
-3. `curated_unic_identifiers_pathology_pending_rows`: fails when the run left pending messages on the run date.
+2. The identifier ETLs, in parallel. The reports/messages that cannot be linked to a unicId go to its `_pending`
+   table.
+   * `curated_unic_identifiers_pathology`: the softpath HL7 messages of the window. Skipped when `skip_pathology` is
+     true.
+   * `curated_unic_identifiers_medical_imaging`: the radimage HL7 messages of the window. Skipped when
+     `skip_medical_imaging` is true.
+   * `curated_unic_identifiers_external_clinic`: the cscmed report sections ingested in the window. Skipped when
+     `skip_external_clinic` is true.
+3. `<identifier ETL>_pending_rows`: notifies Slack when its identifier ETL left pending reports/messages in the
+   window. Skipped with its identifier ETL.
 
 ### Triggering
-* `date` parameter (required): the run date, `YYYY-MM-DD`, e.g. `2026-10-28` processes the HL7 messages of 2026-10-28.
-* `skip_names` parameter: `true` to skip the common names and street names ETLs. Defaults to `true`. The names tables
-  must exist before the pathology ETL runs.
+The names tables must exist before the backfill starts.
+* `skip_names` parameter: `true` to skip the common names and street names ETLs. Defaults to `true`.
+* `skip_pathology`, `skip_medical_imaging` and `skip_external_clinic` parameters: `true` to skip the identifier ETL.
+  Default to `false`.
+* `skip_doctors` parameter: `true` to skip the doctors ETL. Defaults to `true`.
+* `skip_schools` parameter: `true` to skip the schools ETL. Defaults to `true`.
 """
 
 CURATED_ZONE = "red"
 CURATED_MAIN_CLASS = "bio.ferlab.ui.etl.red.curated.Main"
 
 NAMES_DESTINATIONS = ["curated_unic_identifiers_common_names", "curated_unic_identifiers_street_names"]
-PATHOLOGY_DESTINATION = "curated_unic_identifiers_pathology"
-PATHOLOGY_PENDING_DESTINATION = "curated_unic_identifiers_pathology_pending"
-PATHOLOGY_PENDING_ROWS_TASK_ID = f"{PATHOLOGY_DESTINATION}_pending_rows"
-RUN_DATE = "{{ params.date }}"
+DOCTORS_DESTINATION = "curated_unic_identifiers_doctors"
+SCHOOLS_DESTINATION = "curated_unic_identifiers_schools"
+IDENTIFIERS_DESTINATIONS = {
+    "curated_unic_identifiers_pathology": "skip_pathology",
+    "curated_unic_identifiers_medical_imaging": "skip_medical_imaging",
+    "curated_unic_identifiers_external_clinic": "skip_external_clinic",
+}
+
+BACKFILL_WEEKS = 13
+# Covers the first date of the HL7 messages, 1999-12-03 (the start_date of curated_softpath_hl7).
+BACKFILL_START_DATE = pendulum.datetime(1999, 10, 8, 1, tz=LOCAL_TZ)
+
+BACKFILL_END_DATE = pendulum.datetime(2026, 9, 4, 1, tz=LOCAL_TZ)
 
 params = DEFAULT_PARAMS.copy()
-params.update({'date': Param(type="string", format="date", description="Run date, YYYY-MM-DD. Required"),
-               'skip_names': Param(True, type="boolean",
-                                   description="Skip the common names and street names ETLs. Default: True")})
+params.update({'skip_names': Param(True, type="boolean",
+                                   description="Skip the common names and street names ETLs. Default: True"),
+               'skip_pathology': Param(False, type="boolean", description="Skip the pathology ETL. Default: False"),
+               'skip_medical_imaging': Param(False, type="boolean",
+                                             description="Skip the medical imaging ETL. Default: False"),
+               'skip_external_clinic': Param(False, type="boolean",
+                                             description="Skip the external clinic ETL. Default: False"),
+               'skip_doctors': Param(True, type="boolean", description="Skip the doctors ETL. Default: True"),
+               'skip_schools': Param(True, type="boolean", description="Skip the schools ETL. Default: True")})
 
 dag = DAG(
     dag_id="curated_unic_identifiers",
     doc_md=DOC,
-    schedule=None,
+    start_date=BACKFILL_START_DATE,
+    end_date=BACKFILL_END_DATE,
+    schedule=IntervalTimetable(interval=timedelta(weeks=BACKFILL_WEEKS)),
     params=params,
     dagrun_timeout=timedelta(hours=DEFAULT_TIMEOUT_HOURS),
     default_args=DEFAULT_ARGS,
     is_paused_upon_creation=True,
-    catchup=False,
-    max_active_runs=1,  # The pathology ETL merges into its stored rows
-    tags=["curated"],
+    catchup=True,
+    max_active_runs=1,  # The identifier ETLs merge into their stored rows, window after window
+    render_template_as_native_obj=True,  # The skip_* params are rendered as booleans
+    tags=["curated", "backfill"],
     on_failure_callback=Slack.notify_dag_failure
 )
 
 with dag:
-    def get_arguments(destination: str, pass_date: bool = False) -> List[str]:
+    def get_arguments(destination: str) -> List[str]:
         """
         Generate Spark task arguments for the ETL process.
         """
-        args = [
+        return [
             destination,
             "--config", CONFIG_FILE,
             "--steps", "default",
             "--app-name", destination
         ]
-        return args + ["--date", RUN_DATE] if pass_date else args
-
-    @task
-    def get_skip_names(ti=None) -> bool:
-        """
-        Get the skip_names parameter of the run.
-        """
-        dag_run: DagRun = ti.dag_run
-        return dag_run.conf['skip_names']
-
-    get_skip_names_task = get_skip_names()
 
     names = [SparkOperator(
         task_id=destination,
@@ -93,41 +114,49 @@ with dag:
         spark_jar=JAR,
         spark_failure_msg=SPARK_FAILURE_MSG,
         spark_config="medium-etl",
-        skip=get_skip_names_task,
+        skip="{{ params.skip_names }}",
         dag=dag
     ) for destination in NAMES_DESTINATIONS]
 
-    pathology = SparkOperator(
-        task_id=PATHOLOGY_DESTINATION,
-        name=PATHOLOGY_DESTINATION.replace("_", "-")[:40],
-        arguments=get_arguments(PATHOLOGY_DESTINATION, pass_date=True),
+    doctors = SparkOperator(
+        task_id=DOCTORS_DESTINATION,
+        name=DOCTORS_DESTINATION.replace("_", "-")[:40],
+        arguments=get_arguments(DOCTORS_DESTINATION),
         zone=CURATED_ZONE,
         spark_class=CURATED_MAIN_CLASS,
         spark_jar=JAR,
         spark_failure_msg=SPARK_FAILURE_MSG,
-        spark_config="large-etl",
-        trigger_rule=TriggerRule.NONE_FAILED,  # Runs when the names tasks are skipped
+        spark_config="medium-etl",
+        skip="{{ params.skip_doctors }}",
         dag=dag
     )
 
-    pathology_pending_rows = SparkOperator(
-        task_id=PATHOLOGY_PENDING_ROWS_TASK_ID,
-        name=PATHOLOGY_PENDING_ROWS_TASK_ID.replace("_", "-")[:40],
-        arguments=[
-            "pending_rows",
-            "--config", CONFIG_FILE,
-            "--steps", "default",
-            "--app-name", PATHOLOGY_PENDING_ROWS_TASK_ID,
-            "--destination", PATHOLOGY_PENDING_DESTINATION,
-            "--date", RUN_DATE
-        ],
+    schools = SparkOperator(
+        task_id=SCHOOLS_DESTINATION,
+        name=SCHOOLS_DESTINATION.replace("_", "-")[:40],
+        arguments=get_arguments(SCHOOLS_DESTINATION),
         zone=CURATED_ZONE,
-        spark_class=QA_TEST_MAIN_CLASS,
+        spark_class=CURATED_MAIN_CLASS,
         spark_jar=JAR,
-        spark_failure_msg=QA_TEST_SPARK_FAILURE_MSG,
-        spark_config=f"{QA_TEST_CLUSTER_TYPE}-etl",
-        retries=QA_TEST_RETRIES,
+        spark_failure_msg=SPARK_FAILURE_MSG,
+        spark_config="small-etl",
+        skip="{{ params.skip_schools }}",
         dag=dag
     )
 
-    start("start_curated_unic_identifiers") >> get_skip_names_task >> names >> pathology >> pathology_pending_rows >> end("end_curated_unic_identifiers")
+    start_task = start("start_curated_unic_identifiers")
+    end_task = end("end_curated_unic_identifiers")
+
+    for identifiers_destination, skip_param in IDENTIFIERS_DESTINATIONS.items():
+        identifiers = identifiers_task(
+            identifiers_destination,
+            skip=f"{{{{ params.{skip_param} }}}}",
+            trigger_rule=TriggerRule.NONE_FAILED  # Runs when the names tasks are skipped
+        )
+        pending_rows = pending_rows_task(identifiers_destination, skip_on_failure=True)
+
+        names >> identifiers >> pending_rows >> end_task
+
+    start_task >> names
+    start_task >> doctors >> end_task
+    start_task >> schools >> end_task

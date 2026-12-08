@@ -25,9 +25,6 @@ from lib.slack import Slack
 from timetables import IntervalTimetable
 
 INPUT_SOURCE_ID = "curated_softpath_hl7_oru_r01_obx"
-REPORT_DELTA_DESTINATION_ID = "curated_softpath_hl7_oru_r01_obx_parsing_reports_delta"
-TABLES_DESTINATION_ID = "curated_softpath_hl7_oru_r01_obx_parsing_tables"
-REPORT_MD_DESTINATION_ID = "curated_softpath_hl7_oru_r01_obx_parsing_report_md"
 
 dag_args = DEFAULT_ARGS.copy()
 dag_args.update({
@@ -44,10 +41,11 @@ dag = DAG(
     },
     default_args=dag_args,
     doc_md=__doc__,
-    start_date=pendulum.datetime(2026, 8, 29, 0, tz=LOCAL_TZ),
+    # Set start_date and end_date to same day since we target a specific window starting at that date.
+    start_date=pendulum.datetime(2026, 8, 28, 0, tz=LOCAL_TZ),
     end_date=pendulum.datetime(2026, 8, 28, 0, tz=LOCAL_TZ),
-    schedule=IntervalTimetable(interval=timedelta(weeks=13)),  # ~3 months
-    catchup=False,
+    schedule=IntervalTimetable(interval=timedelta(weeks=3)),
+    catchup=True,
     max_active_runs=1,  # docling is heavy -> process backfill windows one at a time
     dagrun_timeout=timedelta(hours=10),
     is_paused_upon_creation=True,
@@ -61,9 +59,6 @@ with dag:
     end_task = end("end_curated_softpath_hl7_docling_backfill")
     hl7_docling_pipeline = hl7_pdf_docling_parsing(
         input_source_id=INPUT_SOURCE_ID,
-        report_delta_destination_id=REPORT_DELTA_DESTINATION_ID,
-        tables_destination_id=TABLES_DESTINATION_ID,
-        report_md_destination_id=REPORT_MD_DESTINATION_ID,
         doc_batch_concurrency="{{ params.doc_batch_concurrency }}",
         enable_ocr="{{ params.enable_ocr }}",
     )
