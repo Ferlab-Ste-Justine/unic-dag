@@ -24,5 +24,31 @@
     ],
     "optimize": [],
     "post_tests": []
+  },
+  {
+    "destination_zone": "yellow",
+    "destination_subzone": "anonymized",
+    "main_class": "bio.ferlab.ui.etl.yellow.anonymized.Main",
+    "multiple_main_methods": false,
+    "pre_tests": [],
+    "datasets": [
+      {"dataset_id": "anonymized_silp_laboratoire_systeme_*"      , "cluster_type": "small" , "run_type": "default", "pass_date": false, "dependencies": []},
+      {"dataset_id": "anonymized_silp_softlab_v_p_lab_message"    , "cluster_type": "medium", "run_type": "default", "pass_date": false, "dependencies": []},
+      {"dataset_id": "anonymized_silp_softlab_v_p_lab_o*"         , "cluster_type": "medium", "run_type": "default", "pass_date": false, "dependencies": []},
+      {"dataset_id": "anonymized_silp_softlab_v_p_lab_patient"    , "cluster_type": "medium", "run_type": "default", "pass_date": false, "dependencies": []},
+      {"dataset_id": "anonymized_silp_softlab_v_p_lab_s*"         , "cluster_type": "medium", "run_type": "default", "pass_date": false, "dependencies": []},
+      {"dataset_id": "anonymized_silp_softlab_v_p_lab_test_result", "cluster_type": "large" , "run_type": "default", "pass_date": false, "dependencies": []},
+      {"dataset_id": "anonymized_silp_softmic_v_p_mic_a*"         , "cluster_type": "medium", "run_type": "default", "pass_date": false, "dependencies": []},
+      {"dataset_id": "anonymized_silp_softmic_v_p_mic_i*"         , "cluster_type": "medium", "run_type": "default", "pass_date": false, "dependencies": []},
+      {"dataset_id": "anonymized_silp_softmic_v_p_mic_m*"         , "cluster_type": "medium", "run_type": "default", "pass_date": false, "dependencies": []},
+      {"dataset_id": "anonymized_silp_softmic_v_p_mic_s*"         , "cluster_type": "medium", "run_type": "default", "pass_date": false, "dependencies": []},
+      {"dataset_id": "anonymized_silp_softmic_v_p_mic_test"       , "cluster_type": "medium", "run_type": "default", "pass_date": false, "dependencies": []},
+      {"dataset_id": "anonymized_silp_softmic_v_p_mic_testcomm"   , "cluster_type": "medium", "run_type": "default", "pass_date": false, "dependencies": []}
+    ],
+    "optimize": ["anonymized_silp_softlab_v_p_lab_test_result"],
+    "post_tests": [
+      {"name": "lower_or_equal_null_counts", "destinations": ["anonymized_silp_laboratoire_systeme_*", "anonymized_silp_softlab_v_p_lab_message", "anonymized_silp_softlab_v_p_lab_o*", "anonymized_silp_softlab_v_p_lab_patient", "anonymized_silp_softlab_v_p_lab_s*", "anonymized_silp_softmic_*"], "cluster_type": "xsmall"},
+      {"name": "equal_counts"              , "destinations": ["anonymized_silp_laboratoire_systeme_*", "anonymized_silp_softlab_v_p_lab_message", "anonymized_silp_softlab_v_p_lab_o*", "anonymized_silp_softlab_v_p_lab_patient", "anonymized_silp_softlab_v_p_lab_s*", "anonymized_silp_softmic_*"], "cluster_type": "xsmall"}
+    ]
   }]
 }
