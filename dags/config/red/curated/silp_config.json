@@ -9,10 +9,10 @@
     "multiple_main_methods": false,
     "pre_tests": [],
     "datasets": [
-      {"dataset_id": "curated_silp_laboratoire_systeme_*"      , "cluster_type": "small" , "run_type": "default", "pass_date": false, "dependencies": []},
+      {"dataset_id": "curated_silp_laboratoire_systeme_*"      , "cluster_type": "small" , "run_type": "initial", "pass_date": false, "dependencies": []},
       {"dataset_id": "curated_silp_softlab_v_p_lab_message"    , "cluster_type": "medium", "run_type": "default", "pass_date": false, "dependencies": []},
       {"dataset_id": "curated_silp_softlab_v_p_lab_o*"         , "cluster_type": "medium", "run_type": "default", "pass_date": false, "dependencies": []},
-      {"dataset_id": "curated_silp_softlab_v_p_lab_patient"    , "cluster_type": "small" , "run_type": "default", "pass_date": false, "dependencies": []},
+      {"dataset_id": "curated_silp_softlab_v_p_lab_patient"    , "cluster_type": "small" , "run_type": "initial", "pass_date": false, "dependencies": []},
       {"dataset_id": "curated_silp_softlab_v_p_lab_s*"         , "cluster_type": "medium", "run_type": "default", "pass_date": false, "dependencies": []},
       {"dataset_id": "curated_silp_softlab_v_p_lab_test_result", "cluster_type": "small" , "run_type": "default", "pass_date": false, "dependencies": []},
       {"dataset_id": "curated_silp_softmic_v_p_mic_a*"         , "cluster_type": "small" , "run_type": "default", "pass_date": false, "dependencies": []},
