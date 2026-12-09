@@ -37,7 +37,7 @@
       {"dataset_id": "anonymized_silp_softlab_v_p_lab_o*"         , "cluster_type": "medium", "run_type": "default", "pass_date": false, "dependencies": []},
       {"dataset_id": "anonymized_silp_softlab_v_p_lab_patient"    , "cluster_type": "medium", "run_type": "default", "pass_date": false, "dependencies": []},
       {"dataset_id": "anonymized_silp_softlab_v_p_lab_s*"         , "cluster_type": "medium", "run_type": "default", "pass_date": false, "dependencies": []},
-      {"dataset_id": "anonymized_silp_softlab_v_p_lab_test_result", "cluster_type": "large" , "run_type": "initial", "pass_date": false, "dependencies": []},
+      {"dataset_id": "anonymized_silp_softlab_v_p_lab_test_result", "cluster_type": "large" , "run_type": "default", "pass_date": false, "dependencies": []},
       {"dataset_id": "anonymized_silp_softmic_v_p_mic_a*"         , "cluster_type": "medium", "run_type": "default", "pass_date": false, "dependencies": []},
       {"dataset_id": "anonymized_silp_softmic_v_p_mic_i*"         , "cluster_type": "medium", "run_type": "default", "pass_date": false, "dependencies": []},
       {"dataset_id": "anonymized_silp_softmic_v_p_mic_m*"         , "cluster_type": "medium", "run_type": "default", "pass_date": false, "dependencies": []},
