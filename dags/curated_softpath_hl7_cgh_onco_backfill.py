@@ -20,7 +20,9 @@ DOC = """
 DAG d'historique qui extrait les résultats des rapports de CGH sur micropuce oncologique parmi les PDF des messages HL7
 de Softpath, par fenêtres de 13 semaines de `dte_of_message`.
 
-Une fois l'historique à jour, ces tâches seront ajoutées au DAG quotidien `curated_softpath_hl7`, après le parsing docling.
+L'historique a été chargé jusqu'au 2026-11-27 ; le DAG quotidien `curated_softpath_hl7_cgh_onco` prend la suite. Ce DAG
+ne roule plus de lui-même (`start_date` = `end_date`) : pour recharger une fenêtre, mettre `start_date` et `end_date` au
+début de la fenêtre.
 
 ### Description
 1. `curated_softpath_hl7_oru_r01_obx_cgh_onco_documents` : une ligne par rapport de CGH oncologique avec le spécimen extrait du rapport.
@@ -49,7 +51,9 @@ CURATED_MAIN_CLASS = "bio.ferlab.ui.etl.red.curated.hl7.cghonco.Main"
 dag = DAG(
     dag_id="curated_softpath_hl7_cgh_onco_backfill",
     doc_md=DOC,
+    # Set start_date and end_date to same day: the history is loaded, the DAG only runs the window starting at that date.
     start_date=pendulum.datetime(1999, 1, 1, 0, tz=LOCAL_TZ),
+    end_date=pendulum.datetime(1999, 1, 1, 0, tz=LOCAL_TZ),
     schedule=IntervalTimetable(interval=timedelta(weeks=13)),  # ~3 months
     params=DEFAULT_PARAMS,
     dagrun_timeout=timedelta(hours=10),
