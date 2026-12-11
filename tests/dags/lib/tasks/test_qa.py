@@ -3,7 +3,7 @@ from datetime import datetime
 
 from airflow import DAG
 
-from lib.config import INTERVAL_START_DAY, INTERVAL_END_DAY
+from lib.config import INTERVAL_START_DAY
 from lib.tasks.qa import test as qa_test
 
 
@@ -22,9 +22,9 @@ def test_non_blocking_qa_test_skips_on_failure():
 
 
 def test_qa_test_passes_no_date_by_default():
-    assert "--start-date" not in _build_test().arguments
+    assert "--date" not in _build_test().arguments
 
 
-def test_qa_test_passes_the_run_window():
+def test_qa_test_passes_the_run_date():
     arguments = _build_test(pass_date=True).arguments
-    assert arguments[-4:] == ["--start-date", INTERVAL_START_DAY, "--end-date", INTERVAL_END_DAY]
+    assert arguments[-2:] == ["--date", INTERVAL_START_DAY]

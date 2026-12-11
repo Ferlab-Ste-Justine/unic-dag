@@ -9,7 +9,7 @@ from airflow import DAG
 
 from lib.groups.qa import tests as qa_group
 from lib.config import DEFAULT_PARAMS, DEFAULT_ARGS, SPARK_FAILURE_MSG, JAR, CONFIG_FILE, DEFAULT_START_DATE, \
-    INTERVAL_START_DAY, INTERVAL_END_DAY
+    INTERVAL_START_DAY
 from lib.datasets import curated_softpath_hl7_oru_r01_obx_parsing_reports_delta
 from lib.operators.spark import SparkOperator
 from lib.slack import Slack
@@ -30,17 +30,19 @@ L'historique jusqu'au 2026-11-27 a été chargé par le DAG `curated_softpath_hl
 3. `curated_softpath_hl7_oru_r01_obx_cgh_onco_results` : le tableau de résultats de chaque rapport, une ligne par ligne du
 tableau, dans les colonnes du gabarit.
 4. Tests QA (groupe `post_tests`) ; un test en échec fait échouer le run :
-   - `curated_softpath_hl7_missing_docling_reports` : chaque document de `curated_softpath_hl7_oru_r01_obx` de la fenêtre
+   - `curated_softpath_hl7_missing_docling_reports` : chaque document de `curated_softpath_hl7_oru_r01_obx` de la journée
    du run a son rapport docling ;
-   - `curated_softpath_hl7_cgh_onco_no_gabarit_header` : la part des rapports sans en-tête du gabarit, sur les 365 derniers
-   jours, reste sous le seuil ;
+   - `curated_softpath_hl7_cgh_onco_no_gabarit_header` : la part des rapports sans en-tête du gabarit, sur les 365 jours
+   jusqu'à la journée du run, reste sous le seuil ;
    - `curated_softpath_hl7_cgh_onco_lines_off_gabarit` : la part des lignes hors gabarit (sans anomalie, sans résultat,
-   ou une signification clinique qui n'est pas un niveau), sur les 365 derniers jours, reste sous le seuil.
+   ou une signification clinique qui n'est pas un niveau), sur les 365 jours jusqu'à la journée du run, reste sous le seuil.
 
-### Fenêtre
-Chaque run reprend l'intervalle `[data_interval_start, data_interval_end)` du run de `curated_softpath_hl7` qui l'a
-déclenché, donc la même journée de `dte_of_message` que le parsing docling. Si plusieurs runs de `curated_softpath_hl7`
-finissent avant qu'il démarre, un seul run couvre toutes leurs journées.
+Les deux tests de CGH couvrent 365 jours car les rapports sont peu nombreux (environ 100 en 365 jours en 2026) : une
+journée ou un mois n'en contient pas assez pour que la part ait un sens.
+
+### Journée
+Chaque run traite une journée de `dte_of_message` (`--date`) : le `data_interval_start` du run de `curated_softpath_hl7`
+qui l'a déclenché, donc la même journée que le parsing docling.
 """
 
 CURATED_ZONE = "red"
@@ -72,8 +74,7 @@ with dag:
             "--config", CONFIG_FILE,
             "--steps", "default",
             "--app-name", destination,
-            "--start-date", INTERVAL_START_DAY,
-            "--end-date", INTERVAL_END_DAY
+            "--date", INTERVAL_START_DAY
         ]
 
     cgh_tasks_config = [
