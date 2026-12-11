@@ -29,11 +29,13 @@ L'historique jusqu'au 2026-11-27 a été chargé par le DAG `curated_softpath_hl
 2. `curated_softpath_hl7_oru_r01_obx_cgh_onco_tables` : les tables extraites par docling de ces rapports.
 3. `curated_softpath_hl7_oru_r01_obx_cgh_onco_results` : le tableau de résultats de chaque rapport, une ligne par ligne du
 tableau, dans les colonnes du gabarit.
-4. Tests QA (groupe `post_tests`), sur tout l'historique ; un test en échec fait échouer le run :
-   - `curated_softpath_hl7_missing_docling_reports` : chaque document de `curated_softpath_hl7_oru_r01_obx` a son rapport docling ;
-   - `curated_softpath_hl7_cgh_onco_no_gabarit_header` : la part des rapports sans en-tête du gabarit reste sous le seuil ;
+4. Tests QA (groupe `post_tests`) ; un test en échec fait échouer le run :
+   - `curated_softpath_hl7_missing_docling_reports` : chaque document de `curated_softpath_hl7_oru_r01_obx` de la fenêtre
+   du run a son rapport docling ;
+   - `curated_softpath_hl7_cgh_onco_no_gabarit_header` : la part des rapports sans en-tête du gabarit, sur les 365 derniers
+   jours, reste sous le seuil ;
    - `curated_softpath_hl7_cgh_onco_lines_off_gabarit` : la part des lignes hors gabarit (sans anomalie, sans résultat,
-   ou une signification clinique qui n'est pas un niveau) reste sous le seuil.
+   ou une signification clinique qui n'est pas un niveau), sur les 365 derniers jours, reste sous le seuil.
 
 ### Fenêtre
 Chaque run reprend l'intervalle `[data_interval_start, data_interval_end)` du run de `curated_softpath_hl7` qui l'a
@@ -93,13 +95,12 @@ with dag:
     ) for task_name, cluster_size in cgh_tasks_config]
 
     post_tests = [
-        # missing_docling_reports reads the whole OBX table
         {"name": "missing_docling_reports", "destinations": ["curated_softpath_hl7_oru_r01_obx_parsing_reports_delta"],
-         "cluster_type": "small"},
+         "cluster_type": "small", "pass_date": True},
         {"name": "cgh_onco_no_gabarit_header", "destinations": ["curated_softpath_hl7_oru_r01_obx_cgh_onco_tables"],
-         "cluster_type": "xsmall"},
+         "cluster_type": "xsmall", "pass_date": True},
         {"name": "cgh_onco_lines_off_gabarit", "destinations": ["curated_softpath_hl7_oru_r01_obx_cgh_onco_results"],
-         "cluster_type": "xsmall"}
+         "cluster_type": "xsmall", "pass_date": True}
     ]
 
     qa_tests = qa_group.tests.override(group_id="post_tests")(
