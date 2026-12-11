@@ -9,6 +9,7 @@ from airflow import DAG
 
 from lib.config import DEFAULT_PARAMS, DEFAULT_ARGS, SPARK_FAILURE_MSG, JAR, CONFIG_FILE, LOCAL_TZ
 # from core.slack import Slack
+from lib.datasets import curated_softpath_hl7_oru_r01_obx_parsing_reports_delta
 from lib.groups.parsing.hl7_pdf_docling_parsing import hl7_pdf_docling_parsing
 from lib.operators.spark import SparkOperator
 from lib.slack import Slack
@@ -29,6 +30,8 @@ La run du 2 janvier 2020 parse les données du 1 janvier dans le lac.
 La dernière étape parse avec docling les documents PDF encodés en base64 de la table OBX curated
 (`curated_softpath_hl7_oru_r01_obx`) et écrit le rapport markdown, les tables extraites et un
 `report.md` par document.
+À la fin du run, le dataset `curated_softpath_hl7_oru_r01_obx_parsing_reports_delta` est publié, ce qui déclenche le DAG
+`curated_softpath_hl7_cgh_onco`.
 
 """
 
@@ -123,3 +126,4 @@ with dag:
     )
 
     start("start_curated_softpath_hl7") >> softpath_hl7_curated >> start("start_anonymized_softpath_hl7") >> softpath_hl7_anonymized >> hl7_docling_pipeline >> end("end_anonymized_softpath_hl7")
+    dag.get_task("end_anonymized_softpath_hl7").outlets = [curated_softpath_hl7_oru_r01_obx_parsing_reports_delta]
