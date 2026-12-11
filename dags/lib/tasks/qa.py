@@ -3,13 +3,13 @@ from typing import List
 from airflow import DAG
 
 from lib.config import QA_TEST_MAIN_CLASS, QA_TEST_CLUSTER_TYPE, QA_TEST_SPARK_FAILURE_MSG, \
-    QA_TEST_RETRIES
+    QA_TEST_RETRIES, INTERVAL_START_DAY
 from lib.operators.spark import SparkOperator
 
 
 def test(test_name: str, destinations: List[str], resource: str, zone: str, subzone: str,
          config_file: str, jar: str, dag: DAG, cluster_type : str = QA_TEST_CLUSTER_TYPE,
-         task_id_suffix: str = None, blocking: bool = True) -> SparkOperator:
+         task_id_suffix: str = None, blocking: bool = True, pass_date: bool = False) -> SparkOperator:
     """
     Create QA test task.
 
@@ -25,6 +25,7 @@ def test(test_name: str, destinations: List[str], resource: str, zone: str, subz
     :param task_id_suffix: Optional discriminator appended to the task id. Lets several test entries
                            have the same test name.
     :param blocking: If False, a failure notifies Slack and skips the task instead of failing it, so the next tasks can run.
+    :param pass_date: If True, passes the run's date to the test: --date, the first day of the run's data interval.
     :return: SparkOperator task instance of the QA test.
     """
     task_id = "_".join([subzone, resource, test_name] + ([task_id_suffix] if task_id_suffix else []))
@@ -34,7 +35,8 @@ def test(test_name: str, destinations: List[str], resource: str, zone: str, subz
         "--config", config_file,
         "--steps", "default",
         "--app-name", task_id,
-        *[arg for dst in destinations for arg in ("--destination", dst)]
+        *[arg for dst in destinations for arg in ("--destination", dst)],
+        *(["--date", INTERVAL_START_DAY] if pass_date else [])
     ]
 
     return SparkOperator(
