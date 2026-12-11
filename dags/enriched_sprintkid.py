@@ -1,5 +1,5 @@
 """
-Enriched SprintKid DAG. Waits for the warehouse tables it reads before running.
+Enriched SprintKid DAG. Waits for the warehouse tables it reads and the radimage anonymization before running.
 """
 from datetime import timedelta
 
@@ -78,6 +78,9 @@ dag = DAG(
 with dag:
     create_tasks(dag=dag, dag_config=CONFIG, config_file=CONFIG_FILE, jar=JAR, resource="sprintkid",
                  spark_failure_msg=SPARK_FAILURE_MSG)
-    wait_for("warehouse_unic", "warehouse.warehouse_lab_results", "warehouse.warehouse_microbiology",
-             "warehouse.warehouse_sociodemographics", task_id="wait_for_warehouse") \
+    wait_for("warehouse_unic", "warehouse.warehouse_lab_results", "warehouse.warehouse_medical_imaging",
+             "warehouse.warehouse_microbiology", "warehouse.warehouse_sociodemographics",
+             task_id="wait_for_warehouse") \
+        >> dag.get_task("enriched.start_enriched_sprintkid")
+    wait_for("anonymized_radimage", task_id="wait_for_radimage") \
         >> dag.get_task("enriched.start_enriched_sprintkid")
