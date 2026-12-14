@@ -8,7 +8,7 @@ from typing import List
 import pendulum
 from airflow import DAG
 
-from lib.config import DEFAULT_PARAMS, DEFAULT_ARGS, SPARK_FAILURE_MSG, JAR, CONFIG_FILE, LOCAL_TZ
+from lib.config import DEFAULT_PARAMS, DEFAULT_ARGS, SPARK_FAILURE_MSG, JAR, CONFIG_FILE, LOCAL_TZ, INTERVAL_START_DAY
 from lib.operators.spark import SparkOperator
 from lib.slack import Slack
 from lib.tasks.notify import end, start
@@ -18,9 +18,11 @@ DOC = """
 # Curated Softpath HL7 CGH onco backfill DAG
 
 DAG d'historique qui extrait les résultats des rapports de CGH sur micropuce oncologique parmi les PDF des messages HL7
-de Softpath, par fenêtres de 13 semaines de `dte_of_message`.
+de Softpath, une journée de `dte_of_message` par run.
 
-Une fois l'historique à jour, ces tâches seront ajoutées au DAG quotidien `curated_softpath_hl7`, après le parsing docling.
+L'historique a été chargé jusqu'au 2026-11-27 ; le DAG quotidien `curated_softpath_hl7_cgh_onco` prend la suite. Ce DAG
+ne roule plus de lui-même (`start_date` = `end_date`) : pour charger des journées, mettre `start_date` à la première
+journée et `end_date` à la dernière ; le DAG roule une journée par run.
 
 ### Description
 1. `curated_softpath_hl7_oru_r01_obx_cgh_onco_documents` : une ligne par rapport de CGH oncologique avec le spécimen extrait du rapport.
@@ -30,17 +32,17 @@ l'arborescence CSV de `curated_softpath_hl7_oru_r01_obx_parsing_tables`.
 tableau, dans les colonnes `anomaly`, `result`, `cnv_cnloh`, `clinical_significance`, `specimen` et `genome_version`.
 
 ### Taille des clusters
-`medium-etl` pour la première tâche, qui lit tous les segments HL7 de la fenêtre ; `small-etl` pour les deux autres, qui
+`medium-etl` pour la première tâche, qui lit tous les segments HL7 de la journée ; `small-etl` pour les deux autres, qui
 ne lisent que les rapports de CGH oncologique (moins de 5000 rapports sur tout l'historique).
 
 ### Fenêtre
-Chaque run traite sa propre fenêtre `[data_interval_start, data_interval_end)` de `dte_of_message`. Seules les partitions
-de la fenêtre qui produisent des lignes sont réécrites ; une journée qui n'en produit plus garde ses anciennes lignes.
+Chaque run traite la journée `data_interval_start` de `dte_of_message` (`--date`), comme le DAG quotidien. Seules les
+partitions qui produisent des lignes sont réécrites ; une journée qui n'en produit plus garde ses anciennes lignes.
 
 ### Runs en parallèle
-Jusqu'à 3 fenêtres en cours en même temps, en pipeline. Chaque tâche ne tourne qu'une fois à la fois, toutes fenêtres
+Jusqu'à 3 journées en cours en même temps, en pipeline. Chaque tâche ne tourne qu'une fois à la fois, toutes journées
 confondues (`max_active_tis_per_dag=1`) : chaque table n'a qu'une tâche qui l'écrit à la fois. Les tâches d'une même
-fenêtre restent dans l'ordre.
+journée restent dans l'ordre.
 """
 
 CURATED_ZONE = "red"
@@ -49,8 +51,10 @@ CURATED_MAIN_CLASS = "bio.ferlab.ui.etl.red.curated.hl7.cghonco.Main"
 dag = DAG(
     dag_id="curated_softpath_hl7_cgh_onco_backfill",
     doc_md=DOC,
+    # Set start_date and end_date to same day: the history is loaded, the DAG only runs that day.
     start_date=pendulum.datetime(1999, 1, 1, 0, tz=LOCAL_TZ),
-    schedule=IntervalTimetable(interval=timedelta(weeks=13)),  # ~3 months
+    end_date=pendulum.datetime(1999, 1, 1, 0, tz=LOCAL_TZ),
+    schedule=IntervalTimetable(interval=timedelta(days=1)),
     params=DEFAULT_PARAMS,
     dagrun_timeout=timedelta(hours=10),
     default_args=DEFAULT_ARGS,
@@ -71,8 +75,7 @@ with dag:
             "--config", CONFIG_FILE,
             "--steps", "default",
             "--app-name", destination,
-            "--start-date", "{{ data_interval_start.in_timezone('America/Montreal').format('YYYY-MM-DD') }}",
-            "--end-date", "{{ data_interval_end.in_timezone('America/Montreal').format('YYYY-MM-DD') }}"
+            "--date", INTERVAL_START_DAY
         ]
 
     cgh_tasks_config = [
