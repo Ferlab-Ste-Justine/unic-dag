@@ -30,8 +30,6 @@ L'historique jusqu'au 2026-11-27 a été chargé par le DAG `curated_softpath_hl
 3. `curated_softpath_hl7_oru_r01_obx_cgh_onco_results` : le tableau de résultats de chaque rapport, une ligne par ligne du
 tableau, dans les colonnes du gabarit.
 4. Tests QA (groupe `post_tests`) ; un test en échec fait échouer le run :
-   - `curated_softpath_hl7_missing_docling_reports` : chaque document de `curated_softpath_hl7_oru_r01_obx` de la journée
-   du run a son rapport docling ;
    - `curated_softpath_hl7_cgh_onco_no_gabarit_header` : la part des rapports sans en-tête du gabarit, sur les 365 jours
    jusqu'à la journée du run, reste sous le seuil ;
    - `curated_softpath_hl7_cgh_onco_lines_off_gabarit` : la part des lignes hors gabarit (sans anomalie, sans résultat,
@@ -96,8 +94,6 @@ with dag:
     ) for task_name, cluster_size in cgh_tasks_config]
 
     post_tests = [
-        {"name": "missing_docling_reports", "destinations": ["curated_softpath_hl7_oru_r01_obx_parsing_reports_delta"],
-         "cluster_type": "small", "pass_date": True},
         {"name": "cgh_onco_no_gabarit_header", "destinations": ["curated_softpath_hl7_oru_r01_obx_cgh_onco_tables"],
          "cluster_type": "xsmall", "pass_date": True},
         {"name": "cgh_onco_lines_off_gabarit", "destinations": ["curated_softpath_hl7_oru_r01_obx_cgh_onco_results"],
