@@ -20,9 +20,9 @@ DOC = """
 DAG d'historique qui extrait les résultats des rapports de CGH sur micropuce oncologique parmi les PDF des messages HL7
 de Softpath, une journée de `dte_of_message` par run.
 
-L'historique a été chargé jusqu'au 2026-11-27 ; le DAG quotidien `curated_softpath_hl7_cgh_onco` prend la suite. Ce DAG
-ne roule plus de lui-même (`start_date` = `end_date`) : pour charger des journées, mettre `start_date` à la première
-journée et `end_date` à la dernière ; le DAG roule une journée par run.
+L'historique a été chargé jusqu'au 2026-11-27, puis les journées du 2026-11-27 au 2026-12-13 ; le DAG quotidien
+`curated_softpath_hl7_cgh_onco` prend la suite à partir du 2026-12-14. Pour charger des journées, mettre `start_date` à la
+première journée et `end_date` à la dernière (incluse) ; le DAG roule une journée par run.
 
 ### Description
 1. `curated_softpath_hl7_oru_r01_obx_cgh_onco_documents` : une ligne par rapport de CGH oncologique avec le spécimen extrait du rapport.
@@ -51,9 +51,9 @@ CURATED_MAIN_CLASS = "bio.ferlab.ui.etl.red.curated.hl7.cghonco.Main"
 dag = DAG(
     dag_id="curated_softpath_hl7_cgh_onco_backfill",
     doc_md=DOC,
-    # Set start_date and end_date to same day: the history is loaded, the DAG only runs that day.
-    start_date=pendulum.datetime(1999, 1, 1, 0, tz=LOCAL_TZ),
-    end_date=pendulum.datetime(1999, 1, 1, 0, tz=LOCAL_TZ),
+    # The days from the end of the history load to the day before the first run of the daily DAG, end_date included
+    start_date=pendulum.datetime(2026, 11, 27, 0, tz=LOCAL_TZ),
+    end_date=pendulum.datetime(2026, 12, 13, 0, tz=LOCAL_TZ),
     schedule=IntervalTimetable(interval=timedelta(days=1)),
     params=DEFAULT_PARAMS,
     dagrun_timeout=timedelta(hours=10),
