@@ -22,7 +22,7 @@ DAG quotidien qui extrait les résultats des rapports de CGH sur micropuce oncol
 Softpath. Il est déclenché par le dataset `curated_softpath_hl7_oru_r01_obx_parsing_reports_delta`, publié à la fin de
 chaque run du DAG `curated_softpath_hl7`, après son parsing docling.
 
-L'historique jusqu'au 2026-11-27 a été chargé par le DAG `curated_softpath_hl7_cgh_onco_backfill`.
+L'historique jusqu'au 2026-12-13 inclus a été chargé par le DAG `curated_softpath_hl7_cgh_onco_backfill`.
 
 ### Description
 1. `curated_softpath_hl7_oru_r01_obx_cgh_onco_documents` : une ligne par rapport de CGH oncologique avec le spécimen extrait du rapport.
