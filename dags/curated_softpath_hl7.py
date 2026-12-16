@@ -33,8 +33,8 @@ La dernière étape parse avec docling les documents PDF encodés en base64 de l
 `report.md` par document.
 Le test QA `curated_softpath_hl7_missing_docling_reports` (groupe `post_tests`) vérifie ensuite que chaque document de
 `curated_softpath_hl7_oru_r01_obx` de la journée du run a son rapport docling ; un test en échec fait échouer le run.
-À la fin du run, le dataset `curated_softpath_hl7_oru_r01_obx_parsing_reports_delta` est publié, ce qui déclenche le DAG
-`curated_softpath_hl7_cgh_onco`.
+À la fin du run, le dataset `curated_softpath_hl7_oru_r01_obx_parsing_reports_delta` est publié, ce qui déclenche les DAGs
+`curated_softpath_hl7_cgh_onco` et `curated_softpath_hl7_exome_genome`.
 
 """
 
@@ -136,6 +136,7 @@ with dag:
     qa_tests = qa_group.tests.override(group_id="post_tests")(
         post_tests, "softpath_hl7", CURATED_ZONE, "curated", CONFIG_FILE, JAR, dag)
 
-    # the docling reports are checked before the end publishes the dataset that triggers curated_softpath_hl7_cgh_onco
+    # the docling reports are checked before the end publishes the dataset that triggers curated_softpath_hl7_cgh_onco and
+    # curated_softpath_hl7_exome_genome
     start("start_curated_softpath_hl7") >> softpath_hl7_curated >> start("start_anonymized_softpath_hl7") >> softpath_hl7_anonymized >> hl7_docling_pipeline >> qa_tests >> end("end_anonymized_softpath_hl7")
     dag.get_task("end_anonymized_softpath_hl7").outlets = [curated_softpath_hl7_oru_r01_obx_parsing_reports_delta]
