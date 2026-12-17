@@ -10,7 +10,7 @@ from airflow import DAG
 from airflow.models import Param
 from airflow.utils.trigger_rule import TriggerRule
 
-from lib.config import DEFAULT_PARAMS, DEFAULT_ARGS, DEFAULT_TIMEOUT_HOURS, SPARK_FAILURE_MSG, JAR, CONFIG_FILE, \
+from lib.config import DEFAULT_PARAMS, DEFAULT_ARGS, SPARK_FAILURE_MSG, JAR, CONFIG_FILE, \
     LOCAL_TZ
 from lib.operators.spark import SparkOperator
 from lib.slack import Slack
@@ -35,8 +35,8 @@ Backfill of the identifier ETLs: each run processes the 13-week window of its da
      `skip_medical_imaging` is true.
    * `curated_unic_identifiers_external_clinic`: the cscmed report sections ingested in the window. Skipped when
      `skip_external_clinic` is true.
-3. `<identifier ETL>_pending_rows`: notifies Slack when its identifier ETL left pending reports/messages in the
-   window. Skipped with its identifier ETL.
+3. `<identifier ETL>_pending_rows`: fails (shown as skipped) when its identifier ETL increased its number of pending
+   reports/messages. Skipped with its identifier ETL.
 
 ### Triggering
 The names tables must exist before the backfill starts.
@@ -45,6 +45,18 @@ The names tables must exist before the backfill starts.
   Default to `false`.
 * `skip_doctors` parameter: `true` to skip the doctors ETL. Defaults to `true`.
 * `skip_schools` parameter: `true` to skip the schools ETL. Defaults to `true`.
+* `run_type` parameter: `default` or `initial`, the steps of the identifier ETLs. Defaults to `default`. The names,
+  doctors and schools ETLs always run in `default`: they rebuild their whole table on every run.
+
+### Reset
+An identifier ETL run in `initial` deletes its tables (main and pending), then rebuilds them from the whole history,
+whatever the window of the run. To rebuild the identifier tables:
+1. Unpause, and trigger a manual run with `run_type` set to `initial`, and `skip_names`, `skip_doctors` and
+   `skip_schools` set to `false`. The names ETLs run before the identifier ETLs. Wait for its success, then pause.
+2. Do not delete the DAG runs: with `catchup`, every window would run again.
+
+The `_pending_rows` tasks of that run fail (shown as skipped) when a rebuilt pending table is not empty: it is compared
+with no table.
 """
 
 CURATED_ZONE = "red"
@@ -74,7 +86,9 @@ params.update({'skip_names': Param(True, type="boolean",
                'skip_external_clinic': Param(False, type="boolean",
                                              description="Skip the external clinic ETL. Default: False"),
                'skip_doctors': Param(True, type="boolean", description="Skip the doctors ETL. Default: True"),
-               'skip_schools': Param(True, type="boolean", description="Skip the schools ETL. Default: True")})
+               'skip_schools': Param(True, type="boolean", description="Skip the schools ETL. Default: True"),
+               'run_type': Param('default', enum=['default', 'initial'],
+                                 description="Steps of the identifier ETLs. Default: default")})
 
 dag = DAG(
     dag_id="curated_unic_identifiers",
@@ -83,7 +97,7 @@ dag = DAG(
     end_date=BACKFILL_END_DATE,
     schedule=IntervalTimetable(interval=timedelta(weeks=BACKFILL_WEEKS)),
     params=params,
-    dagrun_timeout=timedelta(hours=DEFAULT_TIMEOUT_HOURS),
+    dagrun_timeout=timedelta(hours=20),  # An initial run rebuilds the whole history
     default_args=DEFAULT_ARGS,
     is_paused_upon_creation=True,
     catchup=True,
@@ -150,6 +164,7 @@ with dag:
     for identifiers_destination, skip_param in IDENTIFIERS_DESTINATIONS.items():
         identifiers = identifiers_task(
             identifiers_destination,
+            steps="{{ params.run_type }}",
             skip=f"{{{{ params.{skip_param} }}}}",
             trigger_rule=TriggerRule.NONE_FAILED  # Runs when the names tasks are skipped
         )
