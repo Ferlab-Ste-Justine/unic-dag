@@ -34,7 +34,7 @@
         "destination_zone": "yellow",
         "destination_subzone": "warehouse",
         "main_class": "bio.ferlab.ui.etl.yellow.warehouse.Main",
-        "multiple_main_methods": false,
+        "multiple_main_methods": true,
         "pre_tests": [],
         "datasets": [
           {"dataset_id": "warehouse_medical_photo_metadata", "cluster_type": "small", "run_type": "default", "pass_date": false, "dependencies": []}
