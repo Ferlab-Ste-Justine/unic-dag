@@ -1,18 +1,19 @@
 """
 Tasks of the curated unic identifier ETLs (pathology, medical imaging, external clinic).
 """
-from lib.config import CONFIG_FILE, JAR, SPARK_FAILURE_MSG, INTERVAL_START_DATE, INTERVAL_END_DATE, INTERVAL_END_DAY, \
+from lib.config import CONFIG_FILE, JAR, SPARK_FAILURE_MSG, INTERVAL_START_DATE, INTERVAL_END_DATE, \
     QA_TEST_MAIN_CLASS, QA_TEST_CLUSTER_TYPE, QA_TEST_SPARK_FAILURE_MSG, QA_TEST_RETRIES
 from lib.operators.spark import SparkOperator
 
 WINDOW_MAIN_CLASS = "bio.ferlab.ui.etl.red.curated.unic.identifiers.Main"
 
 
-def identifiers_task(destination: str, **kwargs) -> SparkOperator:
+def identifiers_task(destination: str, steps: str = "default", **kwargs) -> SparkOperator:
     """
     Create the identifier ETL task of a destination, run on the window of the DAG run's data interval.
 
     :param destination: Destination of the identifier ETL, e.g. 'curated_unic_identifiers_pathology'.
+    :param steps: The ETL steps, 'default' or 'initial'. An initial run rebuilds the whole history, whatever the window.
     :param kwargs: Other SparkOperator arguments, e.g. skip or trigger_rule.
     :return: SparkOperator task instance of the identifier ETL.
     """
@@ -22,7 +23,7 @@ def identifiers_task(destination: str, **kwargs) -> SparkOperator:
         arguments=[
             destination,
             "--config", CONFIG_FILE,
-            "--steps", "default",
+            "--steps", steps,
             "--app-name", destination,
             "--start-date", INTERVAL_START_DATE,
             "--end-date", INTERVAL_END_DATE
@@ -36,13 +37,12 @@ def identifiers_task(destination: str, **kwargs) -> SparkOperator:
     )
 
 
-def pending_rows_task(destination: str, date: str = INTERVAL_END_DAY, **kwargs) -> SparkOperator:
+def pending_rows_task(destination: str, **kwargs) -> SparkOperator:
     """
-    Create the QA task that fails when the identifier ETL of a destination left pending reports/messages.
+    Create the QA task that fails when the identifier ETL of a destination increased its number of pending
+    reports/messages.
 
     :param destination: Destination of the identifier ETL, e.g. 'curated_unic_identifiers_pathology'.
-    :param date: Date the identifier ETL stamped on its pending rows: the last date of the window for a window run
-                 (default), the run date (e.g. '{{ ds }}') for a single date run.
     :param kwargs: Other SparkOperator arguments, e.g. skip_on_failure.
     :return: SparkOperator task instance of the QA test.
     """
@@ -57,8 +57,7 @@ def pending_rows_task(destination: str, date: str = INTERVAL_END_DAY, **kwargs) 
             "--config", CONFIG_FILE,
             "--steps", "default",
             "--app-name", task_id,
-            "--destination", f"{destination}_pending",
-            "--date", date
+            "--destination", f"{destination}_pending"
         ],
         zone="red",
         spark_class=QA_TEST_MAIN_CLASS,
