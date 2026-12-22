@@ -129,3 +129,37 @@ def test_released_bucket_raises_when_absent():
     cfg = _cfg_from_raw([], [])
     with pytest.raises(AirflowFailException):
         cfg.released_bucket("missing")
+
+
+_PUBLISH_SOURCES = [
+    {"id": "released_signature_cgh_onco", "storageid": "red_released", "path": "/signature/{{version}}/cgh_onco"},
+    {"id": "released_signature_participant_index", "storageid": "green_released",
+     "path": "/signature/{{version}}/participant_index"},
+    {"id": "published_signature_cgh_onco", "storageid": "published_clinical_signature",
+     "path": "/{{version}}/signature_cgh_onco_{{version}}"},
+]
+_PUBLISH_STORAGES = [
+    {"id": "red_released", "path": "s3a://red-prd/released"},
+    {"id": "green_released", "path": "s3a://green-prd/released"},
+    {"id": "published_clinical_signature", "path": "s3a://published-clinical-signature"},
+]
+
+
+# without input_bucket, the publish reads the first released bucket of the project, as before
+def test_extract_publish_config_info_defaults_to_released_bucket(fake_list_prefixes):
+    cfg = _cfg_from_raw(_PUBLISH_SOURCES, _PUBLISH_STORAGES)
+    cfg.minio_conn_id = "yellow_minio"
+    result = cfg.extract_publish_config_info("signature", "2026-12-01")
+    assert result["input_bucket"] == "red-prd"
+    assert fake_list_prefixes["list"] == ("red-prd", "released/signature/2026-12-01/", "/")
+
+
+# an explicit input_bucket overrides the lookup, and its zone picks the minio connection
+def test_extract_publish_config_info_uses_given_input_bucket(fake_list_prefixes):
+    cfg = _cfg_from_raw(_PUBLISH_SOURCES, _PUBLISH_STORAGES)
+    cfg.minio_conn_id = "yellow_minio"
+    result = cfg.extract_publish_config_info("signature", "2026-12-01", input_bucket="green-prd")
+    assert result["input_bucket"] == "green-prd"
+    assert fake_list_prefixes["list"] == ("green-prd", "released/signature/2026-12-01/", "/")
+    assert fake_list_prefixes["conn_id"] == "green_minio"
+    assert result["sources"]["published_signature_cgh_onco"]["output_bucket"] == "published-clinical-signature"

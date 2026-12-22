@@ -53,3 +53,21 @@ def fake_write_delta(monkeypatch):
         monkeypatch.setattr(pl.DataFrame, "write_delta", _fake)
         return captured
     return _install
+
+
+@pytest.fixture
+def fake_list_prefixes(monkeypatch):
+    """Patch S3Hook.list_prefixes; returns the recorded (conn_id, bucket, prefix) of the listing."""
+    import airflow.providers.amazon.aws.hooks.s3 as s3mod
+    captured = {}
+
+    class _FakeS3Hook:  # pylint: disable=too-few-public-methods
+        def __init__(self, aws_conn_id=None):
+            captured["conn_id"] = aws_conn_id
+
+        def list_prefixes(self, bucket_name, prefix, delimiter):
+            captured["list"] = (bucket_name, prefix, delimiter)
+            return [f"{prefix}cgh_onco/"]
+
+    monkeypatch.setattr(s3mod, "S3Hook", _FakeS3Hook)
+    return captured

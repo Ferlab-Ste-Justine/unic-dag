@@ -15,7 +15,7 @@ from lib.postgres import PostgresEnv, unic_postgres_vlan2_conn_id
 from lib.slack import Slack
 from lib.tasks.notify import start, end
 from lib.tasks.publish import validate_publish_dictionary, get_resource_code, get_version_to_publish, \
-    get_include_dictionary, get_skip_index
+    get_include_dictionary, get_skip_index, get_input_bucket
 
 # Update default args
 dag_args = DEFAULT_ARGS.copy()
@@ -41,6 +41,7 @@ for env in PostgresEnv:
     * Paramètre `version_to_publish` : date version dans released à publier dans published.
     * Paramètre `release_id` (optional) : release id of opensearch index.
     * Paramètre `skip_index` (optional) : Boolean that sets whether the OpenSearch indexing is skipped.
+    * Paramètre `input_bucket` (optional) : bucket released à lire. Par défaut, le bucket des sources released du projet.
 
     """
 
@@ -52,6 +53,7 @@ for env in PostgresEnv:
                 "include_dictionary": Param(True, type="boolean", description="Include dictionary in publication of project"),
                 "release_id": Param("", type=["null", "string"], description="(Optional) Release id of OpenSearch index. If not specified, will increment. Ex: re_0000"),
                 "skip_index": Param(False, type="boolean", description="Skip OpenSearch indexing after publication. Default: False"),
+                "input_bucket": Param(None, type=["null", "string"], description="(Optional) Released bucket to read from. If not specified, uses the project's released bucket. Ex: green-prd"),
             },
             default_args=dag_args,
             doc_md=doc,
@@ -67,14 +69,17 @@ for env in PostgresEnv:
         get_version_to_publish_task = get_version_to_publish()
         get_include_dictionary_task = get_include_dictionary()
         get_skip_index_task = get_skip_index()
+        get_input_bucket_task = get_input_bucket()
 
         start("start_unic_publish_project") \
-        >> [get_resource_code_task, get_version_to_publish_task, get_include_dictionary_task, get_skip_index_task] \
+        >> [get_resource_code_task, get_version_to_publish_task, get_include_dictionary_task, get_skip_index_task,
+            get_input_bucket_task] \
         >> publish_research_project(
             pg_conn_id=pg_conn_id,
             resource_code=get_resource_code_task,
             version_to_publish=get_version_to_publish_task,
-            include_dictionary=get_include_dictionary_task
+            include_dictionary=get_include_dictionary_task,
+            input_bucket=get_input_bucket_task
         ) \
         >> validate_publish_dictionary(
             resource_code=get_resource_code_task,

@@ -63,6 +63,12 @@ def get_skip_index(ti=None) -> bool:
 
 
 @task
+def get_input_bucket(ti=None) -> str:
+    dag_run: DagRun = ti.dag_run
+    return dag_run.conf.get('input_bucket') or None
+
+
+@task
 def get_release_id(ti=None) -> str:
     dag_run: DagRun = ti.dag_run
     release_id = dag_run.conf['release_id']
@@ -78,7 +84,8 @@ def get_release_id(ti=None) -> str:
 def extract_config_info_to_publish(
         resource_code: str,
         version_to_publish: str,
-        minio_conn_id: str = None
+        minio_conn_id: str = None,
+        input_bucket: str = None
 ) -> dict:
     """
    This function retrieves the necessary table names, S3 paths WITHOUT their extension,
@@ -94,6 +101,7 @@ def extract_config_info_to_publish(
     :param resource_code: Resource code of the project to publish.
     :param version_to_publish: Version of the project to publish.
     :param minio_conn_id: Fallback Minio connection id, used for the buckets which cannot map to a zone.
+    :param input_bucket: Released bucket to read from. Defaults to the bucket of the project's released sources.
     :returns : Dictionary containing the source IDs, input & output buckets, output paths, and table names.
     """
     from lib.datalake_config import DatalakeConfig
@@ -101,7 +109,8 @@ def extract_config_info_to_publish(
     # The publish task group passes YELLOW_MINIO_CONN_ID explicitly.
     config = DatalakeConfig(minio_conn_id=minio_conn_id)
     return config.extract_publish_config_info(resource_code=resource_code,
-                                              version_to_publish=version_to_publish)
+                                              version_to_publish=version_to_publish,
+                                              input_bucket=input_bucket)
 
 
 def get_dictionary_output_bucket_name(clinical_bucket: str,
@@ -261,7 +270,8 @@ def trigger_publish_dag(
         include_dictionary: bool = True,
         skip_index: bool = True,
         release_id: str = "",
-        env: PostgresEnv = PostgresEnv.PROD) -> TriggerDagRunOperator:
+        env: PostgresEnv = PostgresEnv.PROD,
+        input_bucket: str = None) -> TriggerDagRunOperator:
     """
     Trigger the publish DAG with the given parameters.
 
@@ -271,17 +281,20 @@ def trigger_publish_dag(
     :param skip_index: Boolean that sets whether the OpenSearch indexing is skipped, True by default.
     :param release_id: Release id of OpenSearch index.
     :param env: Postgres environment to use for the DAG, default of "prod"
+    :param input_bucket: Released bucket to read from. Defaults to the bucket of the project's released sources.
+        Also suffixes the task id, so one DAG can publish the same project from two buckets.
     :return: TriggerDagRunOperator
     """
     return TriggerDagRunOperator(
-        task_id=f"trigger_publish_{resource_code}",
+        task_id=f"trigger_publish_{resource_code}" + (f"_{input_bucket}" if input_bucket else ""),
         trigger_dag_id=f"unic_publish_project_{env.value}",
         conf={
             "resource_code": resource_code,
             "version_to_publish": version_to_publish,
             "include_dictionary": include_dictionary,
             "skip_index": skip_index,
-            "release_id": release_id
+            "release_id": release_id,
+            "input_bucket": input_bucket
         },
         wait_for_completion=True,  # Wait for the triggered DAG to complete before continuing
         poke_interval=60,  # Check the status of the triggered DAG every 60 seconds.

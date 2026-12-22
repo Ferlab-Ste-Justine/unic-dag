@@ -242,7 +242,8 @@ class DatalakeConfig:
 
     # ---- publish flow ----
 
-    def extract_publish_config_info(self, resource_code: str, version_to_publish: str) -> dict:
+    def extract_publish_config_info(self, resource_code: str, version_to_publish: str,
+                                    input_bucket: str = None) -> dict:
         """
         Retrieve the table names, S3 paths (WITHOUT their extension), and bucket IDs needed for
         publishing data. The structure of the return dictionary is as follows:
@@ -265,6 +266,7 @@ class DatalakeConfig:
 
         :param resource_code: Resource code of the project to publish.
         :param version_to_publish: Version of the project to publish.
+        :param input_bucket: Released bucket to read from. Defaults to the bucket of the project's released sources.
         :returns: Dictionary with the source IDs, input & output buckets, output paths, table names.
         """
         from airflow.providers.amazon.aws.hooks.s3 import S3Hook
@@ -278,7 +280,7 @@ class DatalakeConfig:
             "sources": {},
         }
 
-        input_bucket = self.released_bucket(resource_code)
+        input_bucket = input_bucket or self.released_bucket(resource_code)
         mini_config["input_bucket"] = input_bucket
 
         chosen_conn_id = determine_minio_conn_id_from_config(self.minio_conn_id, input_bucket)

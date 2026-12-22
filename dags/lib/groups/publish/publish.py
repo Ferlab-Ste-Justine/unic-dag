@@ -11,14 +11,16 @@ from lib.tasks.publish import update_dict_current_version, publish_dictionary, g
 def publish_research_project(pg_conn_id: str,
                              resource_code: str,
                              version_to_publish: str,
-                             include_dictionary: bool) -> None:
+                             include_dictionary: bool,
+                             input_bucket: str = None) -> None:
     dictionary_update_task = update_dict_current_version(dict_version=version_to_publish, resource_code=resource_code,
                                                          include_dictionary=include_dictionary, pg_conn_id=pg_conn_id)
 
     # Extracting config info relevant for this resource code
     config_info = extract_config_info_to_publish(resource_code=resource_code,
                                       version_to_publish=version_to_publish,
-                                      minio_conn_id=YELLOW_MINIO_CONN_ID)
+                                      minio_conn_id=YELLOW_MINIO_CONN_ID,
+                                      input_bucket=input_bucket)
 
     dict_task = publish_dictionary(
         resource_code=resource_code,

@@ -214,7 +214,8 @@ with dag:
             resource_code="signature",
             version_to_publish=_get_version(pass_date=True, underscore=False),
             include_dictionary=False,
-            skip_index=True
+            skip_index=True,
+            input_bucket="green-prd"
         )
 
     wait_for_upstreams = [
