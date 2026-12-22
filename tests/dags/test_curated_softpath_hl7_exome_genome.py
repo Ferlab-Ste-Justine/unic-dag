@@ -15,6 +15,12 @@ from lib.config import LOCAL_TZ
     (None, None, (2026, 12, 10), (2026, 12, 16), ("2026-12-10", "2026-12-16")),
     # manual run: the last day is included, over a year change
     ("2017-01-01", "2025-12-31", (2026, 12, 16), (2026, 12, 16), ("2017-01-01", "2026-01-01")),
+    # manual run with start_date only: up to the day before the trigger
+    ("2026-12-01", None, (2026, 12, 16), (2026, 12, 16), ("2026-12-01", "2026-12-16")),
+    # manual run with end_date only: from the day of the trigger
+    (None, "2026-12-20", (2026, 12, 16), (2026, 12, 16), ("2026-12-16", "2026-12-21")),
+    # manual run without dates: an empty range, refused by the ETL
+    (None, None, (2026, 12, 16), (2026, 12, 16), ("2026-12-16", "2026-12-16")),
 ])
 def test_days_loaded(dag_bag, start_date, end_date, interval_start, interval_end, expected):
     task = dag_bag.dags["curated_softpath_hl7_exome_genome"].get_task(

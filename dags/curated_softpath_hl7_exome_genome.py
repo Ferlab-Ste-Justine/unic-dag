@@ -1,5 +1,5 @@
 """
-DAG quotidien et d'historique pour extraire les variants des rapports de séquençage d'exome et de génome des messages HL7 de Softpath
+DAG continu (quotidien) et d'historique pour extraire les variants des rapports de séquençage d'exome et de génome des messages HL7 de Softpath
 """
 # pylint: disable=invalid-name
 from datetime import timedelta
@@ -18,9 +18,9 @@ from lib.tasks.notify import end, start
 DOC = """
 # Curated Softpath HL7 exome genome DAG
 
-DAG quotidien qui extrait les variants des rapports de séquençage d'exome et de génome (oncologie exclue) parmi les PDF
-des messages HL7 de Softpath. Il est déclenché par le dataset `curated_softpath_hl7_oru_r01_obx_parsing_reports_delta`,
-publié à la fin de chaque run du DAG `curated_softpath_hl7`, après son parsing docling.
+DAG continu qui extrait les variants des rapports de séquençage d'exome et de génome (oncologie exclue) parmi les PDF
+des messages HL7 de Softpath. Il tourne après chaque run quotidien du DAG `curated_softpath_hl7` : il est déclenché par
+le dataset `curated_softpath_hl7_oru_r01_obx_parsing_reports_delta`, publié à la fin de ce run, après son parsing docling.
 
 Le même DAG charge l'historique : le déclencher à la main avec `start_date` et `end_date`.
 
@@ -33,12 +33,13 @@ dans les colonnes du gabarit ; un rapport sans tableau de variants garde une lig
 ### Journées traitées
 - Run quotidien : la journée de `dte_of_message` du run de `curated_softpath_hl7` qui l'a déclenché, donc la même journée
 que le parsing docling. Si plusieurs runs l'ont déclenché, de la plus ancienne à la plus récente de leurs journées.
-- Run manuel : de `start_date` à `end_date`, les deux incluses, en un seul run. Toujours donner les deux dates : sans
-elles, ou avec `end_date` seulement, un run manuel ne traite aucune journée.
+- Run manuel : de `start_date` à `end_date`, les deux incluses, en un seul run. Toujours donner les deux dates. Une date
+absente est remplacée par la journée du déclenchement : avec `start_date` seulement, le run va jusqu'à la veille ; sans
+dates, ou avec une `end_date` antérieure à cette journée, la plage est vide et le run échoue.
 
 Seules les partitions qui produisent des lignes sont réécrites ; une journée qui n'en produit plus garde ses anciennes
-lignes. Un seul run à la fois : les journées qui arrivent pendant un run d'historique sont traitées ensemble par le run
-suivant.
+lignes. Un seul run à la fois : les journées qui arrivent pendant un run attendent un run suivant, parfois celui du
+lendemain, qui les traite ensemble. Aucune journée n'est perdue, certaines peuvent être chargées avec un jour de retard.
 """
 
 CURATED_ZONE = "red"
