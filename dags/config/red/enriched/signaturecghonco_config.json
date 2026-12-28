@@ -25,7 +25,8 @@
       "destination_subzone": "published",
       "resource_code": "signature",
       "pass_date": true,
-      "include_dictionary": false
+      "include_dictionary": false,
+      "input_buckets": ["red-prd"]
     }
   ]
 }

@@ -117,15 +117,80 @@ def test_extract_config_info():
     assert [(s.storage_id, s.path) for s in cfg.storages] == [("red", "s3a://red-prd/curated")]
 
 
-def test_released_bucket_returns_storage_bucket():
+def test_released_buckets_returns_each_storage_bucket_once():
     cfg = _cfg_from_raw(
-        [{"id": "released_myproj_table_a", "storageid": "green", "path": "released/x"}],
-        [{"id": "green", "path": "s3a://green-prd/released"}],
+        [{"id": "released_myproj_table_a", "storageid": "red", "path": "released/a"},
+         {"id": "released_myproj_table_b", "storageid": "green", "path": "released/b"},
+         {"id": "released_myproj_table_c", "storageid": "green", "path": "released/c"},
+         {"id": "released_other_table_d", "storageid": "other", "path": "released/d"}],
+        [{"id": "green", "path": "s3a://green-prd/released"},
+         {"id": "red", "path": "s3a://red-prd/released"},
+         {"id": "other", "path": "s3a://other-prd/released"}],
     )
-    assert cfg.released_bucket("myproj") == "green-prd"
+    assert cfg.released_buckets("myproj") == ["red-prd", "green-prd"]
 
 
-def test_released_bucket_raises_when_absent():
+def test_released_buckets_raises_when_absent():
     cfg = _cfg_from_raw([], [])
     with pytest.raises(AirflowFailException):
-        cfg.released_bucket("missing")
+        cfg.released_buckets("missing")
+
+
+_PUBLISH_RAW_SOURCES = [
+    {"id": "released_myproj_table_b", "storageid": "red_released", "path": "/myproj/{{version}}/table_b"},
+    {"id": "released_myproj_table_a", "storageid": "green_released", "path": "/myproj/{{version}}/table_a"},
+    {"id": "published_myproj_table_a", "storageid": "published_clinical_myproj",
+     "path": "/{{version}}/myproj_table_a_{{version}}"},
+    {"id": "published_myproj_table_b", "storageid": "published_clinical_myproj",
+     "path": "/{{version}}/myproj_table_b_{{version}}"},
+]
+_PUBLISH_RAW_STORAGES = [
+    {"id": "green_released", "path": "s3a://green-prd/released"},
+    {"id": "red_released", "path": "s3a://red-prd/released"},
+    {"id": "published_clinical_myproj", "path": "s3a://published-clinical-myproj"},
+]
+
+
+# every bucket of the project's released sources is read, and each table keeps the bucket it was found in
+def test_extract_publish_config_info_reads_every_released_bucket(fake_list_prefixes):
+    listings = fake_list_prefixes({"green-prd": ["table_a"], "red-prd": ["table_b"]})
+    cfg = _cfg_from_raw(_PUBLISH_RAW_SOURCES, _PUBLISH_RAW_STORAGES)
+    cfg.minio_conn_id = "yellow_minio"
+
+    mini_config = cfg.extract_publish_config_info(resource_code="myproj", version_to_publish="2026-12-28")
+
+    assert listings == [
+        ("red_minio", "red-prd", "released/myproj/2026-12-28/"),
+        ("green_minio", "green-prd", "released/myproj/2026-12-28/"),
+    ]
+    assert mini_config["input_buckets"] == ["red-prd", "green-prd"]
+    assert mini_config["clinical_bucket"] == "published-clinical-myproj"
+    assert mini_config["sources"] == {
+        "published_myproj_table_a": {"input_bucket": "green-prd", "output_bucket": "published-clinical-myproj",
+                                     "output_path": "/2026-12-28/myproj_table_a_2026_12_28", "table": "table_a"},
+        "published_myproj_table_b": {"input_bucket": "red-prd", "output_bucket": "published-clinical-myproj",
+                                     "output_path": "/2026-12-28/myproj_table_b_2026_12_28", "table": "table_b"},
+    }
+
+
+# given input buckets, only those are read
+def test_extract_publish_config_info_reads_only_the_given_input_buckets(fake_list_prefixes):
+    listings = fake_list_prefixes({"green-prd": ["table_a"], "red-prd": ["table_b"]})
+    cfg = _cfg_from_raw(_PUBLISH_RAW_SOURCES, _PUBLISH_RAW_STORAGES)
+    cfg.minio_conn_id = "yellow_minio"
+
+    mini_config = cfg.extract_publish_config_info(resource_code="myproj", version_to_publish="2026-12-28",
+                                                  input_buckets=["red-prd"])
+
+    assert listings == [("red_minio", "red-prd", "released/myproj/2026-12-28/")]
+    assert mini_config["input_buckets"] == ["red-prd"]
+    assert list(mini_config["sources"]) == ["published_myproj_table_b"]
+
+
+def test_extract_publish_config_info_raises_when_table_released_in_two_buckets(fake_list_prefixes):
+    fake_list_prefixes({"green-prd": ["table_a"], "red-prd": ["table_a"]})
+    cfg = _cfg_from_raw(_PUBLISH_RAW_SOURCES, _PUBLISH_RAW_STORAGES)
+    cfg.minio_conn_id = "yellow_minio"
+
+    with pytest.raises(AirflowFailException):
+        cfg.extract_publish_config_info(resource_code="myproj", version_to_publish="2026-12-28")

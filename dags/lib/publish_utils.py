@@ -25,7 +25,7 @@ def add_extension_to_path(path: str, output_type: FileType) -> str:
 def print_extracted_config(resource_code: str, version_to_publish: str, mini_config: dict) -> None:
     logging.info((f" Extracted {resource_code} configuration").center(50, "="))
     logging.info('+ Configuration for %s (version %s)', resource_code, version_to_publish)
-    logging.info('+ Input bucket: %s', mini_config['input_bucket'])
+    logging.info('+ Input buckets: %s', mini_config['input_buckets'])
 
     logging.info('+ Clinical bucket  : %s', mini_config['clinical_bucket'])
     logging.info('+ Nominative bucket: %s', mini_config['nominative_bucket'])
@@ -35,6 +35,7 @@ def print_extracted_config(resource_code: str, version_to_publish: str, mini_con
     for source_id, source_info in mini_config['sources'].items():
         logging.info('  - %s:', source_info['table'])
         logging.info('    Source ID: %s', source_id)
+        logging.info('    Input bucket: %s', source_info['input_bucket'])
         logging.info('    Output bucket: %s', source_info['output_bucket'])
         logging.info('    Output path: %s', source_info['output_path'])
     logging.info("-" * 50)

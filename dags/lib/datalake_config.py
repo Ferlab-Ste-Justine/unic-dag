@@ -192,22 +192,27 @@ class DatalakeConfig:
         source = self.get_source(source_id)
         return self.get_storage(source.storage_id).bucket
 
-    def released_bucket(self, resource_code: str) -> str:
-        """Bucket of the ``released_<resource_code>`` source (the input bucket when publishing).
+    def released_buckets(self, resource_code: str) -> list:
+        """Buckets of the ``released_<resource_code>`` sources (the input buckets when publishing), each once,
+        in config order.
 
-        Walks ``self.raw_config`` directly, since the released source is not one of the
+        Walks ``self.raw_config`` directly, since the released sources are not among the
         ``published_*`` sources populated for the publish flow."""
         from airflow.exceptions import AirflowFailException
 
+        storage_buckets = {storage["id"]: storage["path"].split("/")[2]
+                           for storage in self.raw_config.get("datalake.storages")}
+        buckets = []
         for source in self.raw_config.get("datalake.sources"):
             if f"released_{resource_code}" in source["id"]:
-                storage_id = source["storageid"]
-                for storage in self.raw_config.get("datalake.storages"):
-                    if storage["id"] == storage_id:
-                        return storage["path"].split("/")[2]
+                bucket = storage_buckets[source["storageid"]]
+                if bucket not in buckets:
+                    buckets.append(bucket)
 
-        raise AirflowFailException(
-            f"Resource code {resource_code} does not have any released configurations.")
+        if not buckets:
+            raise AirflowFailException(
+                f"Resource code {resource_code} does not have any released configurations.")
+        return buckets
 
     # ---- cross-task serialization ----
 
@@ -228,7 +233,7 @@ class DatalakeConfig:
 
         The result has ``raw_config = None``; lookups (`get_source`, `source_s3_path`,
         `bucket_for_source`) work, but raw-config methods (`extract_config_info`,
-        `released_bucket`, `extract_publish_config_info`) do NOT work.
+        `released_buckets`, `extract_publish_config_info`) do NOT work.
 
         The mini-config is intended for XCom serialization between tasks, and the subsequent
         tasks should only need a read-only view of the sources/storages that were populated in the first task.
@@ -242,13 +247,15 @@ class DatalakeConfig:
 
     # ---- publish flow ----
 
-    def extract_publish_config_info(self, resource_code: str, version_to_publish: str) -> dict:
+    def extract_publish_config_info(self, resource_code: str, version_to_publish: str,
+                                    input_buckets: list = None) -> dict:
         """
         Retrieve the table names, S3 paths (WITHOUT their extension), and bucket IDs needed for
         publishing data. The structure of the return dictionary is as follows:
         {
             "sources": {
                 "source_id1": {
+                    "input_bucket": <bucket_name>,
                     "output_bucket": <bucket_name>,
                     "output_path": <s3_path>,
                     "table": <table_name>
@@ -260,41 +267,47 @@ class DatalakeConfig:
             ...,
             "clinical_bucket": str - Name of the clinical bucket, if it exists, otherwise None.
             "nominative_bucket": str - Name of the nominative bucket, if it exists, otherwise None.
-            "input_bucket": <bucket_name> - The bucket from which the data will be published.
+            "input_buckets": [<bucket_name>, ...] - The buckets from which the data will be published.
         }
 
         :param resource_code: Resource code of the project to publish.
         :param version_to_publish: Version of the project to publish.
+        :param input_buckets: Released buckets to read from. Defaults to every bucket of the project's released sources.
         :returns: Dictionary with the source IDs, input & output buckets, output paths, table names.
         """
+        from airflow.exceptions import AirflowFailException
         from airflow.providers.amazon.aws.hooks.s3 import S3Hook
         from lib.config import PUBLISHED_BUCKET
         from lib.publish_utils import determine_minio_conn_id_from_config
 
         mini_config = {
-            "input_bucket": None,
+            "input_buckets": [],
             "clinical_bucket": None,
             "nominative_bucket": None,
             "sources": {},
         }
 
-        input_bucket = self.released_bucket(resource_code)
-        mini_config["input_bucket"] = input_bucket
-
-        chosen_conn_id = determine_minio_conn_id_from_config(self.minio_conn_id, input_bucket)
-        s3 = S3Hook(aws_conn_id=chosen_conn_id)
+        input_buckets = input_buckets or self.released_buckets(resource_code)
+        mini_config["input_buckets"] = input_buckets
 
         released_path = f"released/{resource_code}/{version_to_publish}/"
-        table_paths = s3.list_prefixes(input_bucket, released_path, "/")
+        table_input_buckets = {}
+        for input_bucket in input_buckets:
+            chosen_conn_id = determine_minio_conn_id_from_config(self.minio_conn_id, input_bucket)
+            s3 = S3Hook(aws_conn_id=chosen_conn_id)
+            for table_path in s3.list_prefixes(input_bucket, released_path, "/"):
+                table = table_path.split("/")[-2]  # Extract table name; assumes a consistent structure
+                if table in table_input_buckets:
+                    raise AirflowFailException(
+                        f"Table {table} of {resource_code} version {version_to_publish} is released in both "
+                        f"{table_input_buckets[table]} and {input_bucket}.")
+                table_input_buckets[table] = input_bucket
 
         # Populate the structured config for the published datasets we just discovered.
-        published_source_ids = {
-            f"published_{resource_code}_{table_path.split('/')[-2]}" for table_path in table_paths
-        }
+        published_source_ids = {f"published_{resource_code}_{table}" for table in table_input_buckets}
         self.extract_config_info(sources_id_list=published_source_ids)
 
-        for table_path in table_paths:
-            table = table_path.split("/")[-2]  # Extract table name; assumes a consistent structure
+        for table, input_bucket in table_input_buckets.items():
             source_id = f"published_{resource_code}_{table}"
 
             output_bucket = self.bucket_for_source(source_id)
@@ -313,6 +326,7 @@ class DatalakeConfig:
                 output_path = f"published{output_path}"
 
             mini_config["sources"][source_id] = {
+                "input_bucket": input_bucket,
                 "output_bucket": output_bucket,
                 "output_path": output_path,
                 "table": table,
