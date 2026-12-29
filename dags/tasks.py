@@ -190,6 +190,7 @@ def create_tasks(dag: DAG,
                     resource_code=resource_code,
                     version_to_publish=_get_version(pass_date=step_config.get('pass_date', False), underscore=False),
                     include_dictionary=step_config.get('include_dictionary', False),
+                    input_buckets=step_config.get('input_buckets'),
                 )
 
                 start >> publish_dag >> end

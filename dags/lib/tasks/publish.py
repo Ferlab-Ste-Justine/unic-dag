@@ -63,6 +63,12 @@ def get_skip_index(ti=None) -> bool:
 
 
 @task
+def get_input_buckets(ti=None) -> list:
+    dag_run: DagRun = ti.dag_run
+    return dag_run.conf.get('input_buckets') or None
+
+
+@task
 def get_release_id(ti=None) -> str:
     dag_run: DagRun = ti.dag_run
     release_id = dag_run.conf['release_id']
@@ -78,22 +84,24 @@ def get_release_id(ti=None) -> str:
 def extract_config_info_to_publish(
         resource_code: str,
         version_to_publish: str,
-        minio_conn_id: str = None
+        minio_conn_id: str = None,
+        input_buckets: list = None
 ) -> dict:
     """
    This function retrieves the necessary table names, S3 paths WITHOUT their extension,
     and bucket IDs for publishing data. The logic for the retrieval is contained inside
     ``DatalakeConfig.extract_publish_config_info``; see that method for the structure of the returned dictionary:
     {
-        "sources": {"<source_id>": {"output_bucket": ..., "output_path": ..., "table": ...}, ...},
+        "sources": {"<source_id>": {"input_bucket": ..., "output_bucket": ..., "output_path": ..., "table": ...}, ...},
         "clinical_bucket": str | None,
         "nominative_bucket": str | None,
-        "input_bucket": <bucket_name>,
+        "input_buckets": [<bucket_name>, ...],
     }
 
     :param resource_code: Resource code of the project to publish.
     :param version_to_publish: Version of the project to publish.
     :param minio_conn_id: Fallback Minio connection id, used for the buckets which cannot map to a zone.
+    :param input_buckets: Released buckets to read from. Defaults to every bucket of the project's released sources.
     :returns : Dictionary containing the source IDs, input & output buckets, output paths, and table names.
     """
     from lib.datalake_config import DatalakeConfig
@@ -101,7 +109,8 @@ def extract_config_info_to_publish(
     # The publish task group passes YELLOW_MINIO_CONN_ID explicitly.
     config = DatalakeConfig(minio_conn_id=minio_conn_id)
     return config.extract_publish_config_info(resource_code=resource_code,
-                                              version_to_publish=version_to_publish)
+                                              version_to_publish=version_to_publish,
+                                              input_buckets=input_buckets)
 
 
 def get_dictionary_output_bucket_name(clinical_bucket: str,
@@ -153,7 +162,7 @@ def publish_dictionary(
     # The same hook reads the resource's released data and uploads the dictionary to the destination
     # bucket, so both buckets have to be weighed when picking the connection.
     s3 = S3Hook(aws_conn_id=determine_minio_conn_id_from_config(minio_conn_id,
-                                                                config.get("input_bucket"),
+                                                                *config["input_buckets"],
                                                                 output_bucket=s3_destination_bucket))
     ca_cert = unic_postgres_vlan2_ca_cert(PostgresEnv.PROD)
     pg = get_pg_ca_hook(pg_conn_id, ca_cert)
@@ -241,11 +250,11 @@ def get_publish_kwargs(resource_code: str, version_to_publish: str, minio_conn_i
 
         # Choose the appropriate conn id depending on the config
         chosen_conn_id = determine_minio_conn_id_from_config(minio_conn_id,
-                                                             config.get("input_bucket"),
+                                                             source_info["input_bucket"],
                                                              output_bucket=source_info.get("output_bucket"))
 
         list_of_kwargs.append({
-            "parquet_bucket_name": config["input_bucket"],
+            "parquet_bucket_name": source_info["input_bucket"],
             "parquet_dir_key": f'released/{resource_code}/{version_to_publish}/{table}',
             "excel_bucket_name": source_info["output_bucket"],
             "excel_output_key": add_extension_to_path(source_info["output_path"], FileType.EXCEL),
@@ -261,7 +270,8 @@ def trigger_publish_dag(
         include_dictionary: bool = True,
         skip_index: bool = True,
         release_id: str = "",
-        env: PostgresEnv = PostgresEnv.PROD) -> TriggerDagRunOperator:
+        env: PostgresEnv = PostgresEnv.PROD,
+        input_buckets: list = None) -> TriggerDagRunOperator:
     """
     Trigger the publish DAG with the given parameters.
 
@@ -271,6 +281,7 @@ def trigger_publish_dag(
     :param skip_index: Boolean that sets whether the OpenSearch indexing is skipped, True by default.
     :param release_id: Release id of OpenSearch index.
     :param env: Postgres environment to use for the DAG, default of "prod"
+    :param input_buckets: Released buckets to read from. Defaults to every bucket of the project's released sources.
     :return: TriggerDagRunOperator
     """
     return TriggerDagRunOperator(
@@ -281,7 +292,8 @@ def trigger_publish_dag(
             "version_to_publish": version_to_publish,
             "include_dictionary": include_dictionary,
             "skip_index": skip_index,
-            "release_id": release_id
+            "release_id": release_id,
+            "input_buckets": input_buckets
         },
         wait_for_completion=True,  # Wait for the triggered DAG to complete before continuing
         poke_interval=60,  # Check the status of the triggered DAG every 60 seconds.

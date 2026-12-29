@@ -37,6 +37,28 @@ def fake_s3_hook(monkeypatch):
 
 
 @pytest.fixture
+def fake_list_prefixes(monkeypatch):
+    """Patch S3Hook.list_prefixes; call with {bucket: prefixes}, get the recorded (conn_id, bucket, prefix) listings."""
+    import airflow.providers.amazon.aws.hooks.s3 as s3mod
+
+    def _install(prefixes_by_bucket):
+        listings = []
+
+        class _FakeS3Hook:  # pylint: disable=too-few-public-methods
+            def __init__(self, aws_conn_id=None):
+                self.aws_conn_id = aws_conn_id
+
+            def list_prefixes(self, bucket_name, prefix, delimiter):
+                assert delimiter == "/"
+                listings.append((self.aws_conn_id, bucket_name, prefix))
+                return [f"{prefix}{table}/" for table in prefixes_by_bucket.get(bucket_name, [])]
+
+        monkeypatch.setattr(s3mod, "S3Hook", _FakeS3Hook)
+        return listings
+    return _install
+
+
+@pytest.fixture
 def fake_write_delta(monkeypatch):
     """Stub is_deltatable + capture polars write_delta's options; call with the is_deltatable bool."""
     def _install(is_deltatable):
