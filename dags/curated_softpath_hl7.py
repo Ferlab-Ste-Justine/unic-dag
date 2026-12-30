@@ -6,6 +6,7 @@ from datetime import datetime, timedelta
 from typing import List
 
 from airflow import DAG
+from airflow.models import Param
 
 from lib.config import DEFAULT_PARAMS, DEFAULT_ARGS, SPARK_FAILURE_MSG, JAR, CONFIG_FILE, LOCAL_TZ
 # from core.slack import Slack
@@ -14,6 +15,7 @@ from lib.groups.qa import tests as qa_group
 from lib.groups.parsing.hl7_pdf_docling_parsing import hl7_pdf_docling_parsing
 from lib.operators.spark import SparkOperator
 from lib.slack import Slack
+from lib.tasks.identifiers import daily_identifiers_task
 from lib.tasks.notify import end, start
 
 DOC = """
@@ -36,6 +38,10 @@ Le test QA `curated_softpath_hl7_missing_docling_reports` (groupe `post_tests`) 
 À la fin du run, le dataset `curated_softpath_hl7_oru_r01_obx_parsing_reports_delta` est publié, ce qui déclenche le DAG
 `curated_softpath_hl7_cgh_onco`.
 
+### Identifiants
+`curated_unic_identifiers_pathology` ajoute les identifiants des messages de la journée, après les tables pid et obx
+curated. Le paramètre `skip_identifiers` (`false` par défaut) permet de l'ignorer.
+
 """
 
 ANONYMIZED_ZONE = "yellow"
@@ -52,12 +58,15 @@ args.update({
     'depends_on_past': False,
     'wait_for_downstream': False})
 
+params = DEFAULT_PARAMS.copy()
+params.update({'skip_identifiers': Param(True, type="boolean", description="Skip the identifier ETL. Default: True")})
+
 dag = DAG(
     dag_id="curated_softpath_hl7",
     doc_md=DOC,
     start_date=datetime(1999, 12, 3, 1, tzinfo=LOCAL_TZ),
     schedule="0 1 * * *",
-    params=DEFAULT_PARAMS,
+    params=params,
     dagrun_timeout=timedelta(hours=2),
     default_args=args,
     is_paused_upon_creation=True,
@@ -139,3 +148,8 @@ with dag:
     # the docling reports are checked before the end publishes the dataset that triggers curated_softpath_hl7_cgh_onco
     start("start_curated_softpath_hl7") >> softpath_hl7_curated >> start("start_anonymized_softpath_hl7") >> softpath_hl7_anonymized >> hl7_docling_pipeline >> qa_tests >> end("end_anonymized_softpath_hl7")
     dag.get_task("end_anonymized_softpath_hl7").outlets = [curated_softpath_hl7_oru_r01_obx_parsing_reports_delta]
+
+    identifiers = daily_identifiers_task(
+        "curated_unic_identifiers_pathology",
+        skip="{% if params.skip_identifiers != True %}{% else %}True{% endif %}")
+    [dag.get_task("curated_softpath_hl7_oru_r01_pid"), dag.get_task("curated_softpath_hl7_oru_r01_obx")] >> identifiers

@@ -6,11 +6,13 @@ from datetime import datetime, timedelta
 from typing import List
 
 from airflow import DAG
+from airflow.models import Param
 
 from lib.config import DEFAULT_PARAMS, DEFAULT_ARGS, SPARK_FAILURE_MSG, JAR, CONFIG_FILE, LOCAL_TZ
 from lib.groups.parsing.hl7_pdf_docling_parsing import hl7_pdf_docling_parsing
 from lib.operators.spark import SparkOperator
 from lib.slack import Slack
+from lib.tasks.identifiers import daily_identifiers_task
 from lib.tasks.notify import start, end
 
 DOC = """
@@ -29,6 +31,10 @@ La dernière étape parse avec docling les documents PDF encodés en base64 de l
 (`curated_radimage_hl7_oru_r01_obx`) et écrit le rapport markdown, les tables extraites et un
 `report.md` par document.
 
+### Identifiants
+`curated_unic_identifiers_medical_imaging` ajoute les identifiants des messages de la journée, après les tables pid et obx
+curated. Le paramètre `skip_identifiers` (`false` par défaut) permet de l'ignorer.
+
 """
 
 ANONYMIZED_ZONE = "yellow"
@@ -42,12 +48,15 @@ args = DEFAULT_ARGS.copy()
 args.update({
     'provide_context': True})
 
+params = DEFAULT_PARAMS.copy()
+params.update({'skip_identifiers': Param(True, type="boolean", description="Skip the identifier ETL. Default: True")})
+
 dag = DAG(
     dag_id="curated_radimage_hl7",
     doc_md=DOC,
     start_date=datetime(2013, 10, 5, 1, tzinfo=LOCAL_TZ),
     schedule="0 1 * * *",
-    params=DEFAULT_PARAMS,
+    params=params,
     dagrun_timeout=timedelta(hours=2),
     default_args=args,
     is_paused_upon_creation=True,
@@ -105,3 +114,8 @@ with dag:
     )
 
     start("start_curated_radimage_hl7") >> radimage_hl7_curated >> hl7_docling_pipeline >> end("end_curated_radimage_hl7")
+
+    identifiers = daily_identifiers_task(
+        "curated_unic_identifiers_medical_imaging",
+        skip="{% if params.skip_identifiers != True %}{% else %}True{% endif %}")
+    [dag.get_task("curated_radimage_hl7_oru_r01_pid"), dag.get_task("curated_radimage_hl7_oru_r01_obx")] >> identifiers

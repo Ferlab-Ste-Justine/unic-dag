@@ -7,7 +7,12 @@ import pendulum
 from airflow import DAG
 
 from lib.config import CONFIG_FILE, JAR, SPARK_FAILURE_MSG, DEFAULT_ARGS, DEFAULT_PARAMS, LOCAL_TZ
+from lib.groups.qa import tests as qa_group
+from lib.operators.spark import SparkOperator
+from lib.sensors.external_task import wait_for
 from lib.slack import Slack
+from lib.tasks.identifiers import identifiers_task, pending_rows_task
+from lib.tasks.qa import CURATED_PATIENT_INDEX_POST_TESTS
 from tasks import create_tasks
 from timetables import IntervalTimetable
 
@@ -28,6 +33,13 @@ Ce DAG traite les tables chargées lors de la seconde batch de chargement de Csc
   rams, rhu, rneu, rped, rphy, rsat, scol, sjm, soc, sto, tel, uro
 
 Les tables jobs et jobs_sections sont traitées par le DAG `curated_cscmed_jobs`.
+
+### Identifiants
+Après l'étape curated, et une fois `curated_cscmed_jobs_sections` terminé dans `curated_cscmed_jobs` (le même jeudi) :
+1. `curated_unic_patient_index` est reconstruit, pour inclure les patients du dernier chargement de CscMed, puis
+   validé par ses tests QA (groupe `patient_index_tests`, les mêmes que dans `curated_unic`) ;
+2. `curated_unic_identifiers_external_clinic` traite les rapports chargés dans l'intervalle de 4 semaines du DAG, et
+   réessaie les rapports en attente que l'index peut maintenant lier.
 
 ### Tests QA
 Les tests QA anonymized sont répartis en 5 shards par test.
@@ -114,6 +126,9 @@ ANON_DATASETS = [
     {"dataset_id": "anonymized_cscmed_uro*"       , "cluster_type": "small" , "run_type": "default", "pass_date": False, "dependencies": []}
 ]
 
+PATIENT_INDEX_DESTINATION = "curated_unic_patient_index"
+EXTERNAL_CLINIC_DESTINATION = "curated_unic_identifiers_external_clinic"
+
 _SIZE_RANK = {"large": 0, "medium": 1, "small": 2}
 ANON_DESTINATIONS = [dataset["dataset_id"] for dataset in
                      sorted(ANON_DATASETS, key=lambda d: _SIZE_RANK[d["cluster_type"].strip()])]
@@ -188,3 +203,31 @@ with dag:
         resource="cscmed",
         spark_failure_msg=SPARK_FAILURE_MSG
     )
+
+    # curated_cscmed_jobs starts 2 hours earlier on the same Thursday, with a 4-hour timeout
+    wait_for_jobs_sections = wait_for("curated_cscmed_jobs", "curated.curated_cscmed_jobs_sections",
+                                      task_id="wait_for_jobs_sections", timeout=2 * 60 * 60)
+
+    patient_index = SparkOperator(
+        task_id=PATIENT_INDEX_DESTINATION,
+        name=PATIENT_INDEX_DESTINATION.replace("_", "-"),
+        arguments=[
+            PATIENT_INDEX_DESTINATION,
+            "--config", CONFIG_FILE,
+            "--steps", "initial",
+            "--app-name", PATIENT_INDEX_DESTINATION
+        ],
+        zone="red",
+        spark_class="bio.ferlab.ui.etl.red.curated.Main",
+        spark_jar=JAR,
+        spark_failure_msg=SPARK_FAILURE_MSG,
+        spark_config="large-etl"
+    )
+
+    patient_index_tests = qa_group.tests.override(group_id="patient_index_tests")(
+        CURATED_PATIENT_INDEX_POST_TESTS, "unic", "red", "curated", CONFIG_FILE, JAR, dag)
+
+    external_clinic = identifiers_task(EXTERNAL_CLINIC_DESTINATION)
+
+    dag.task_group_dict["curated"] >> wait_for_jobs_sections >> patient_index >> patient_index_tests >> external_clinic >> \
+        pending_rows_task(EXTERNAL_CLINIC_DESTINATION, skip_on_failure=True)
