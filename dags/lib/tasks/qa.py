@@ -6,6 +6,13 @@ from lib.config import QA_TEST_MAIN_CLASS, QA_TEST_CLUSTER_TYPE, QA_TEST_SPARK_F
     QA_TEST_RETRIES, INTERVAL_START_DAY
 from lib.operators.spark import SparkOperator
 
+# The QA tests of curated_unic_patient_index, run after it by every DAG that rebuilds it (curated_unic, curated_cscmed)
+CURATED_PATIENT_INDEX_POST_TESTS = [
+    {"name": "patient_index_valid_unic_id_mapping", "destinations": ["curated_unic_patient_index"], "cluster_type": "xsmall"},
+    {"name": "patient_index_valid_num_occurences", "destinations": ["curated_unic_patient_index"], "cluster_type": "xsmall"},
+    {"name": "patient_index_greater_or_equal_counts", "destinations": ["curated_unic_patient_index"], "cluster_type": "xsmall"}
+]
+
 
 def test(test_name: str, destinations: List[str], resource: str, zone: str, subzone: str,
          config_file: str, jar: str, dag: DAG, cluster_type : str = QA_TEST_CLUSTER_TYPE,
