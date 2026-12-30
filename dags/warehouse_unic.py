@@ -17,7 +17,7 @@ CONFIG = {
         "destination_zone": "yellow",
         "destination_subzone": "warehouse",
         "main_class": "bio.ferlab.ui.etl.yellow.warehouse.Main",
-        "multiple_main_methods": False,
+        "multiple_main_methods": True,
         "datasets": [
             {"dataset_id": "warehouse_diagnostic_reference"                     , "cluster_type": "small" , "run_type": "default", "pass_date": False, "dependencies": []},
             {"dataset_id": "warehouse_emergency_department_episode"             , "cluster_type": "medium", "run_type": "default", "pass_date": False, "dependencies": []},

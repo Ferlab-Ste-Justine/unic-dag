@@ -20,7 +20,7 @@ CONFIG = {
         "destination_zone": "yellow",
         "destination_subzone": "warehouse",
         "main_class": "bio.ferlab.ui.etl.yellow.warehouse.Main",
-        "multiple_main_methods": False,
+        "multiple_main_methods": True,
         "datasets": [
             {"dataset_id": "warehouse_reference_laboratory_information_system"                 , "cluster_type": "medium", "run_type": "default", "pass_date": False, "dependencies": []},
             {"dataset_id": "warehouse_reference_laboratory_information_system_aggregations"    , "cluster_type": "medium", "run_type": "default", "pass_date": False, "dependencies": []},
